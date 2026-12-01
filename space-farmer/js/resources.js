@@ -1,15 +1,16 @@
 /**
- * resources.js — the two limited resources: water and light energy.
+ * resources.js — the limited resources: station water, the carried canister, and light energy.
  *
  * Rules (numbers in config.js RESOURCE_RULES, per-level overrides in levels.js):
- *   WATER   capped tank on the farmer's pack. Spent in fixed amounts (one pour per pot).
- *           No passive regen. Refill rule: hold E at the water tank to pump from the
- *           station reserve, which is finite for the whole level.
- *   LIGHT   battery for the grow lamp. Drains continuously while the lamp is on.
- *           Regen rule: recharges slowly while the lamp is off, after a short delay.
+ *   WATER     the station tank's supply (global pool). Spent by filling the canister.
+ *             Regen rule: a slow recycler trickle, paused briefly after each draw.
+ *   CANISTER  what the farmer carries. Limited capacity. Filled from WATER at the
+ *             dispenser; poured onto pots in fixed amounts.
+ *   LIGHT     battery for the grow lamp. Drains continuously while the lamp is on.
+ *             Regen rule: recharges while the lamp is off, after a short delay.
  *
- * useWater / useLight are all-or-nothing: they return false and spend nothing
- * when the pool can't cover the full amount.
+ * useWater / useLight / useCanister are all-or-nothing: they return false and
+ * spend nothing when the pool can't cover the full amount.
  *
  * The pools live in the exported `resources` object, which GameState.resources
  * points at, so there is still one source of truth.
@@ -22,10 +23,9 @@ const EPSILON = 1e-6;
 /** @typedef {{ amount: number, max: number, sinceUse: number }} Pool */
 
 export const resources = {
-  water: createPool(0, 0),
-  light: createPool(0, 0),
-  tankReserve: 0,   // water left in the station tank this level
-  tankCapacity: 0,  // reserve at level start (for the tank's fill gauge)
+  water: createPool(0, 0),    // station tank supply
+  light: createPool(0, 0),    // lamp battery
+  canister: createPool(0, 0), // carried water; max = carry capacity
 };
 
 function createPool(amount, max) {
@@ -34,32 +34,33 @@ function createPool(amount, max) {
 
 // ---------- Setup ----------
 /**
- * Fill both pools for a new level.
- * @param {object} [overrides]  { water: { max, start }, light: { max, start }, tankReserve }
+ * Set every pool for a new level.
+ * @param {object} [overrides]  { water: { max, start }, light: { max, start }, canister: { capacity, start } }
  */
 export function resetResources(overrides = {}) {
   const water = { ...RESOURCE_RULES.water, ...overrides.water };
   const light = { ...RESOURCE_RULES.light, ...overrides.light };
+  const canister = { ...RESOURCE_RULES.canister, ...overrides.canister };
 
   Object.assign(resources.water, createPool(Math.min(water.start, water.max), water.max));
   Object.assign(resources.light, createPool(Math.min(light.start, light.max), light.max));
-  resources.tankReserve = overrides.tankReserve ?? water.tankReserve;
-  resources.tankCapacity = resources.tankReserve;
+  Object.assign(resources.canister, createPool(Math.min(canister.start, canister.capacity), canister.capacity));
 }
 
 // ---------- Spending ----------
-/** Spend `amount` water. Returns false (and spends nothing) if there isn't enough. */
+/** Draw `amount` from the station water supply. False (nothing spent) if there isn't enough. */
 export function useWater(amount) {
   return spend(resources.water, amount);
 }
 
-/** Spend `amount` light energy. Returns false (and spends nothing) if there isn't enough. */
+/** Spend `amount` light energy. False (nothing spent) if there isn't enough. */
 export function useLight(amount) {
   return spend(resources.light, amount);
 }
 
-export function canUseWater(amount) {
-  return resources.water.amount + EPSILON >= amount;
+/** Pour `amount` from the carried canister. False (nothing poured) if there isn't enough. */
+export function useCanister(amount) {
+  return spend(resources.canister, amount);
 }
 
 export function canUseLight(amount) {
@@ -69,7 +70,8 @@ export function canUseLight(amount) {
 function spend(pool, amount) {
   if (!(amount >= 0)) throw new Error(`[resources] Invalid amount ${amount}`);
   if (pool.amount + EPSILON < amount) return false;
-  pool.amount = Math.max(0, pool.amount - amount);
+  const left = pool.amount - amount;
+  pool.amount = left <= EPSILON ? 0 : left; // snap float dust to a clean empty
   pool.sinceUse = 0;
   return true;
 }
@@ -78,45 +80,63 @@ function spend(pool, amount) {
 function addToPool(pool, amount) {
   const added = Math.max(0, Math.min(amount, pool.max - pool.amount));
   pool.amount += added;
+  if (pool.max - pool.amount <= EPSILON) pool.amount = pool.max; // snap float dust to a clean full
   return added;
 }
 
-// ---------- Refill / regen ----------
+// ---------- Canister filling ----------
 /**
- * Pump water from the station reserve into the pack for `dt` seconds.
- * @returns {number} water actually added (0 when full or the reserve is empty)
+ * Move water from the station supply into the canister for `dt` seconds.
+ * Limited by fill rate, free canister space and the remaining supply.
+ * @returns {number} water transferred
  */
-export function refillWater(dt) {
-  const wanted = Math.min(RESOURCE_RULES.water.refillRate * dt, resources.tankReserve);
-  const added = addToPool(resources.water, wanted);
-  resources.tankReserve -= added;
-  return added;
+export function fillCanister(dt) {
+  const { water, canister } = resources;
+  const transfer = Math.min(
+    RESOURCE_RULES.canister.fillRate * dt,
+    canister.max - canister.amount,
+    water.amount,
+  );
+  if (transfer <= 0 || !useWater(transfer)) return 0;
+  return addToPool(canister, transfer);
 }
 
+export function isCanisterFull() {
+  return resources.canister.amount + EPSILON >= resources.canister.max;
+}
+
+export function isSupplyEmpty() {
+  return resources.water.amount <= EPSILON;
+}
+
+// ---------- Per-frame rules ----------
 /**
- * Per-frame light rules.
- * @param {number} dt
+ * Water recycler trickle, lamp drain and battery recharge.
  * @param {{ lampOn: boolean }} world
  * @returns {{ lampDepleted: boolean }} lampDepleted = the battery couldn't cover this frame
  */
 export function updateResources(dt, { lampOn }) {
-  const rules = RESOURCE_RULES.light;
-  const light = resources.light;
+  const { water, light } = resources;
+  water.sinceUse += dt;
   light.sinceUse += dt;
 
+  regenerate(water, RESOURCE_RULES.water, dt);
+
   if (lampOn) {
-    return { lampDepleted: !useLight(rules.drainRate * dt) };
+    return { lampDepleted: !useLight(RESOURCE_RULES.light.drainRate * dt) };
   }
-  if (light.sinceUse >= rules.regenDelay) addToPool(light, rules.regenRate * dt);
+  regenerate(light, RESOURCE_RULES.light, dt);
   return { lampDepleted: false };
 }
 
-// ---------- Queries ----------
-/** 0..1 fill of a pool, for meters. */
-export function fillRatio(pool) {
-  return pool.max > 0 ? pool.amount / pool.max : 0;
+function regenerate(pool, rules, dt) {
+  if (rules.regenRate > 0 && pool.sinceUse >= rules.regenDelay) {
+    addToPool(pool, rules.regenRate * dt);
+  }
 }
 
-export function tankFillRatio() {
-  return resources.tankCapacity > 0 ? resources.tankReserve / resources.tankCapacity : 0;
+// ---------- Queries ----------
+/** 0..1 fill of a pool, for meters and gauges. */
+export function fillRatio(pool) {
+  return pool.max > 0 ? pool.amount / pool.max : 0;
 }

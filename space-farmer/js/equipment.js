@@ -6,7 +6,7 @@ import { Sprite } from './sprite.js';
 import { Animation } from './animation.js';
 import { FLOOR_Y } from './config.js';
 
-// ---------- Water tank ----------
+// ---------- Water tank / dispenser ----------
 const TANK = {
   body: '#7f8bb8',
   cap: '#a3aed6',
@@ -15,9 +15,19 @@ const TANK = {
   waterTop: '#7dd3ff',
   waterBottom: '#1f6fd1',
   pipe: '#5a648f',
-  valve: '#ff6b6b',
+  idleLight: '#ff6b6b',
+  activeLight: '#5dffa0',
+  stream: '#7dd3ff',
 };
 
+// Dispenser nozzle, relative to the tank's top-right corner (x + w, y + h).
+const NOZZLE = { pipeY: -44, length: 12, tipX: 9.5, tipY: -28, streamLength: 18 };
+
+/**
+ * Station water tank with a dispenser nozzle on its right side.
+ * `level` (0..1) drives the window gauge; `dispensing` shows the water stream.
+ * The nozzle and stream sit outside the hitbox, so the player can stand right under them.
+ */
 export class WaterTank extends Sprite {
   constructor(x, y, { level = 1 } = {}) {
     super({
@@ -30,7 +40,64 @@ export class WaterTank extends Sprite {
       animation: new Animation({ frames: 6, fps: 5 }), // rising bubbles
       solid: true, // blocks walking; the player can float up and stand on it
     });
-    this.level = level; // 0..1 fill shown in the window
+    this.level = level;
+    this.dispensing = false;
+    this.streamTime = 0;
+  }
+
+  update(dt) {
+    super.update(dt);
+    if (this.dispensing) this.streamTime += dt;
+  }
+
+  draw(ctx) {
+    if (!this.visible) return;
+    super.draw(ctx);
+    this.drawNozzle(ctx); // kept separate so it stays when an image replaces the body
+    if (this.dispensing) this.drawStream(ctx);
+  }
+
+  /** Where the water comes out, in canvas pixels. */
+  get nozzleTip() {
+    return { x: this.x + this.w + NOZZLE.tipX, y: this.y + this.h + NOZZLE.tipY };
+  }
+
+  drawNozzle(ctx) {
+    const left = this.x + this.w;
+    const pipeY = this.y + this.h + NOZZLE.pipeY;
+
+    ctx.fillStyle = TANK.pipe;
+    ctx.fillRect(left, pipeY, NOZZLE.length, 7);    // outlet pipe
+    ctx.fillRect(left + 6, pipeY, 7, 16);           // elbow down to the tip
+
+    // Status light: green while dispensing, red when idle.
+    ctx.save();
+    const color = this.dispensing ? TANK.activeLight : TANK.idleLight;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = this.dispensing ? 8 : 0;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(left + 4, pipeY - 3, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  /** Falling water: a thin column with droplets scrolling down. */
+  drawStream(ctx) {
+    const tip = this.nozzleTip;
+    ctx.save();
+    ctx.globalAlpha = 0.6;
+    ctx.fillStyle = TANK.stream;
+    ctx.fillRect(tip.x - 1.5, tip.y, 3, NOZZLE.streamLength);
+
+    ctx.globalAlpha = 1;
+    for (let i = 0; i < 3; i++) {
+      const offset = (this.streamTime * 60 + i * 6) % NOZZLE.streamLength;
+      ctx.beginPath();
+      ctx.arc(tip.x, tip.y + offset, 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   drawShape(ctx) {
@@ -49,14 +116,6 @@ export class WaterTank extends Sprite {
     ctx.fillStyle = TANK.cap;
     ctx.beginPath();
     ctx.roundRect(x + 6, y, w - 12, 12, 4);
-    ctx.fill();
-
-    // Outlet pipe and valve on the right.
-    ctx.fillStyle = TANK.pipe;
-    ctx.fillRect(x + w, y + h - 34, 10, 8);
-    ctx.fillStyle = TANK.valve;
-    ctx.beginPath();
-    ctx.arc(x + w + 10, y + h - 30, 5, 0, Math.PI * 2);
     ctx.fill();
 
     this.drawWindow(ctx, { x: x + 12, y: y + 20, w: w - 24, h: h - 42 });

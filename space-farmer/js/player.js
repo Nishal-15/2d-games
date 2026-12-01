@@ -54,6 +54,8 @@ const COLORS = {
   flameOuter: '#ff9d3d',
   flameInner: '#fff3b0',
   shadow: 'rgba(0, 0, 0, 0.35)',
+  canister: '#5a648f',
+  canisterWater: '#4fb4ff',
 };
 
 export class Player extends Sprite {
@@ -81,6 +83,7 @@ export class Player extends Sprite {
     this.facing = 1; // 1 = right, -1 = left
     this.onGround = true;
     this.thrusting = false;
+    this.canisterFill = 0; // 0..1, set by game.js from the carried canister (visual only)
   }
 
   // ---------- Simulation ----------
@@ -247,11 +250,12 @@ export class Player extends Sprite {
     ctx.fillStyle = COLORS.accent;
     ctx.fillRect(-12, 36, 24, 3);
 
-    // Front arm.
+    // Front arm, holding the water canister.
     ctx.fillStyle = COLORS.suitShade;
     ctx.beginPath();
     ctx.roundRect(7, 25 + armY, 7, 14, 3);
     ctx.fill();
+    this.drawCanister(ctx, 5, 36 + armY);
 
     // Helmet, visor and glint.
     ctx.fillStyle = COLORS.suit;
@@ -277,6 +281,22 @@ export class Player extends Sprite {
     ctx.beginPath();
     ctx.arc(-9, -6, 2.5, 0, Math.PI * 2);
     ctx.fill();
+  }
+
+  /** Small jerry can in the hand; the window shows how full it is. */
+  drawCanister(ctx, x, y) {
+    const w = 11;
+    const h = 12;
+    ctx.fillStyle = COLORS.canister;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillRect(x + 3, y - 3, 5, 3); // cap / handle
+
+    const fillHeight = (h - 4) * Math.max(0, Math.min(1, this.canisterFill));
+    ctx.fillStyle = COLORS.canisterWater;
+    ctx.fillRect(x + 2, y + h - 2 - fillHeight, w - 4, fillHeight);
   }
 
   /** Flickering flame below the backpack while W is held. */

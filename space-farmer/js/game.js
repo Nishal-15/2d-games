@@ -8,7 +8,9 @@ import { createLoop } from './loop.js';
 import * as input from './input.js';
 import { STATES, GameState, setState, resetRun, loadLevel, isFinalLevel, getDrawList, getObstacles } from './state.js';
 import { findNearestPot, playerNearSprite } from './collision.js';
-import { useWater, canUseLight, refillWater, updateResources, tankFillRatio } from './resources.js';
+import {
+  useCanister, canUseLight, fillCanister, isCanisterFull, isSupplyEmpty, updateResources, fillRatio,
+} from './resources.js';
 import { loadAssets } from './assets.js';
 import * as ui from './ui.js';
 
@@ -68,8 +70,9 @@ function updatePlaying(dt) {
   GameState.nearbyPot = findNearestPot(player, pots);
   GameState.nearTank = playerNearSprite(player, tank);
 
-  applyResourceRules(dt, lamp, tank);
+  applyResourceRules(dt, lamp);
   handleResourceActions(dt, lamp);
+  syncResourceVisuals(player, tank);
 
   if (input.pointer.pressed) {
     GameState.feedback.click = { x: input.pointer.x, y: input.pointer.y, at: GameState.animTime };
@@ -81,37 +84,66 @@ function updatePlaying(dt) {
 }
 
 // ---------- Resources ----------
-/** Lamp drain / battery regen, and keep the tank gauge in sync with the reserve. */
-function applyResourceRules(dt, lamp, tank) {
+/** Water recycler, lamp drain and battery regen. */
+function applyResourceRules(dt, lamp) {
   const { lampDepleted } = updateResources(dt, { lampOn: lamp.on });
   if (lampDepleted) {
     lamp.on = false;
     recordAction('Lamp battery empty: lamp switched off');
   }
-  tank.level = tankFillRatio();
+}
+
+/** Tank gauge, dispenser stream and the canister in the farmer's hand. */
+function syncResourceVisuals(player, tank) {
+  const { water, canister } = GameState.resources;
+  tank.level = fillRatio(water);
+  tank.dispensing = GameState.fillingCanister;
+  player.canisterFill = fillRatio(canister);
 }
 
 /**
- * E (hold) at the tank: refill water.   E (tap) at a pot: pour water.
+ * E at the dispenser: start/stop filling the canister.   E at a pot: pour from the canister.
  * Space: switch the grow lamp on/off.
  * Pouring only spends water for now; plant growth reacts in a later phase.
  */
 function handleResourceActions(dt, lamp) {
-  if (GameState.nearTank) {
-    if (input.isDown('interact')) refillWater(dt);
-    if (input.wasPressed('interact')) recordAction(describeRefill());
-  } else if (input.wasPressed('interact')) {
-    pourOn(GameState.nearbyPot);
+  if (GameState.fillingCanister) continueFilling(dt);
+
+  if (input.wasPressed('interact')) {
+    if (GameState.nearTank) toggleFilling();
+    else pourOn(GameState.nearbyPot);
   }
 
   if (input.wasPressed('useTool')) toggleLamp(lamp);
 }
 
-function describeRefill() {
-  const { water, tankReserve } = GameState.resources;
-  if (tankReserve <= 0) return 'Station tank is empty';
-  if (water.amount >= water.max) return 'Water pack is already full';
-  return 'Refilling water…';
+function toggleFilling() {
+  if (GameState.fillingCanister) {
+    stopFilling('Stopped filling');
+  } else if (isCanisterFull()) {
+    recordAction('Canister is already full');
+  } else if (isSupplyEmpty()) {
+    recordAction('Dispenser is empty');
+  } else {
+    GameState.fillingCanister = true;
+    recordAction('Filling canister…');
+  }
+}
+
+/** Fill until the canister is full, the tank runs dry, or the player walks away. */
+function continueFilling(dt) {
+  if (!GameState.nearTank) {
+    stopFilling('Moved away from the dispenser');
+    return;
+  }
+  fillCanister(dt);
+  if (isCanisterFull()) stopFilling(`Canister full (${GameState.resources.canister.max})`);
+  else if (isSupplyEmpty()) stopFilling('Dispenser ran dry');
+}
+
+function stopFilling(message) {
+  GameState.fillingCanister = false;
+  recordAction(message);
 }
 
 function pourOn(pot) {
@@ -119,10 +151,10 @@ function pourOn(pot) {
     recordAction('Nothing in reach');
     return;
   }
-  const cost = RESOURCE_RULES.water.pourCost;
-  recordAction(useWater(cost)
+  const cost = RESOURCE_RULES.canister.pourCost;
+  recordAction(useCanister(cost)
     ? `Watered slot ${pot.slotIndex + 1} (−${cost} water)`
-    : 'Not enough water: refill at the tank');
+    : 'Canister empty: fill it at the dispenser');
 }
 
 function toggleLamp(lamp) {

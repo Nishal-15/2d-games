@@ -98,6 +98,7 @@ export function drawPlaying(ctx, state, inputView, sprites) {
   drawStation(ctx, state.animTime);
   drawSlots(ctx, state.entities?.slots ?? []);
   for (const sprite of sprites) sprite.draw(ctx);
+  drawCarriedWaterMeter(ctx, state);
   drawInteractionPrompt(ctx, state);
   drawResourceMeters(ctx, state.resources);
 
@@ -106,7 +107,7 @@ export function drawPlaying(ctx, state, inputView, sprites) {
   drawClickRipple(ctx, state);
   drawCursor(ctx, inputView.pointer);
 
-  hint(ctx, 'A/D move · W thrust · E water pot / hold at tank · Space lamp on/off · R restart · P pause · F debug · H hitboxes');
+  hint(ctx, 'A/D move · W thrust · E fill canister at tank / water pot · Space lamp on/off · R restart · P pause · F debug · H hitboxes');
 }
 
 /** Bobbing "E" key badge above whatever the player can interact with (tank first, then pot). */
@@ -122,7 +123,7 @@ function drawInteractionPrompt(ctx, state) {
     ctx.font = `bold 11px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
-    ctx.fillText('hold to refill', x, y - 14);
+    ctx.fillText(state.fillingCanister ? 'filling… (E to stop)' : 'fill canister', x, y - 14);
   }
 
   ctx.save();
@@ -144,6 +145,53 @@ function drawInteractionPrompt(ctx, state) {
   ctx.fillText('E', x, y + 1);
 }
 
+// ---------- Carried-water meter (follows the player) ----------
+const CARRY_METER = { w: 34, h: 6, gapAbovePlayer: 16 };
+
+/** Small bar above the farmer's helmet: how full the carried canister is. */
+function drawCarriedWaterMeter(ctx, state) {
+  const player = state.entities?.player;
+  const canister = state.resources?.canister;
+  if (!player || !canister) return;
+
+  const ratio = canister.max > 0 ? canister.amount / canister.max : 0;
+  const x = player.centerX - CARRY_METER.w / 2 + 5; // shifted right to make room for the drop icon
+  const y = player.y - CARRY_METER.gapAbovePlayer;
+  const empty = ratio <= 0;
+
+  // Pulse while filling so the transfer reads as "live".
+  ctx.save();
+  ctx.globalAlpha = state.fillingCanister ? 0.75 + 0.25 * Math.sin(state.animTime * 10) : 1;
+
+  ctx.fillStyle = 'rgba(10, 12, 31, 0.75)';
+  ctx.fillRect(x - 1, y - 1, CARRY_METER.w + 2, CARRY_METER.h + 2);
+  ctx.fillStyle = METER_COLORS.water;
+  ctx.fillRect(x, y, CARRY_METER.w * ratio, CARRY_METER.h);
+  ctx.strokeStyle = empty ? METER_COLORS.low : METER_COLORS.water;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x - 0.5, y - 0.5, CARRY_METER.w + 1, CARRY_METER.h + 1);
+
+  drawWaterDrop(ctx, x - 8, y + CARRY_METER.h / 2, empty ? METER_COLORS.low : METER_COLORS.water);
+
+  if (state.fillingCanister || state.nearTank) {
+    ctx.fillStyle = COLORS.text;
+    ctx.font = `bold 10px ${MONO}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.fillText(`${Math.floor(canister.amount)}/${canister.max}`, x + CARRY_METER.w / 2, y - 3);
+  }
+  ctx.restore();
+}
+
+function drawWaterDrop(ctx, x, y, color) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(x, y - 5);
+  ctx.quadraticCurveTo(x + 4, y, x, y + 4);
+  ctx.quadraticCurveTo(x - 4, y, x, y - 5);
+  ctx.fill();
+}
+
 // ---------- Resource meters (placeholder until the HUD phase) ----------
 const METER = { x: 46, y: 46, w: 150, h: 10, gap: 22 };
 const METER_COLORS = { water: '#4fb4ff', light: '#ffd35d', track: 'rgba(255, 255, 255, 0.12)', low: '#ff6b6b' };
@@ -151,14 +199,8 @@ const LOW_RATIO = 0.2;
 
 function drawResourceMeters(ctx, resources) {
   if (!resources) return;
-  drawMeter(ctx, 0, 'WATER', resources.water, METER_COLORS.water);
+  drawMeter(ctx, 0, 'TANK', resources.water, METER_COLORS.water);
   drawMeter(ctx, 1, 'LIGHT', resources.light, METER_COLORS.light);
-
-  ctx.fillStyle = COLORS.hint;
-  ctx.font = `11px ${MONO}`;
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'top';
-  ctx.fillText(`tank reserve ${Math.round(resources.tankReserve)}`, METER.x, METER.y + METER.gap * 2 - 2);
 }
 
 function drawMeter(ctx, row, label, pool, color) {
@@ -333,9 +375,9 @@ export function drawDebugPanel(ctx, state, fps, inputView) {
     `level  ${state.level}`,
     `score  ${state.score}`,
     `timer  ${state.timer.toFixed(1)}`,
-    `water  ${state.resources.water.amount.toFixed(1)} / ${state.resources.water.max}`,
+    `tank   ${state.resources.water.amount.toFixed(1)} / ${state.resources.water.max}`,
+    `can    ${state.resources.canister.amount.toFixed(1)} / ${state.resources.canister.max}${state.fillingCanister ? ' [filling]' : ''}`,
     `light  ${state.resources.light.amount.toFixed(1)} / ${state.resources.light.max}`,
-    `tank   ${state.resources.tankReserve.toFixed(1)}`,
     `move   ${move.x.toFixed(2)}, ${move.y.toFixed(2)}`,
     ...playerDebugRows(state.entities?.player),
     `near   ${state.nearbyPot ? `slot ${state.nearbyPot.slotIndex + 1}` : '-'}`,

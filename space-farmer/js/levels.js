@@ -28,8 +28,9 @@ export const LEVEL_LAYOUTS = Object.freeze({
     tank: { x: 50 },
     player: { x: 180 },
     lamp: { y: 150 },
-    // Overrides for config.js RESOURCE_RULES: { water: { max, start }, light: { max, start }, tankReserve }
-    resources: { tankReserve: 250 }, // tutorial: a little extra water
+    // Overrides for config.js RESOURCE_RULES:
+    // { water: { max, start }, light: { max, start }, canister: { capacity, start } }
+    resources: { water: { max: 250, start: 250 } }, // tutorial: a little extra water
   },
   2: {
     slots: slotRow({ count: 6, centerX: 590, spacing: 92 }),

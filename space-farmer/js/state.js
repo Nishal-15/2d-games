@@ -40,12 +40,13 @@ export const GameState = {
   score: 0,
   timer: 0,       // seconds remaining in the current level
 
-  // { water, light, tankReserve, tankCapacity } — owned by resources.js (same object).
+  // { water, light, canister } — owned by resources.js (same object).
   resources,
 
   entities: null, // { slots, pots, player, tank, lamp } — built per level by levels.js
   nearbyPot: null, // pot within the player's interaction radius (closest), or null
-  nearTank: false, // player is close enough to the water tank to refill
+  nearTank: false, // player is close enough to use the water dispenser
+  fillingCanister: false, // dispenser is currently filling the carried canister
 
   debug: {
     show: false,         // FPS + state inspector overlay (F)
@@ -89,6 +90,7 @@ export function loadLevel(level) {
   GameState.entities = buildScene(level);
   GameState.nearbyPot = null;
   GameState.nearTank = false;
+  GameState.fillingCanister = false;
   GameState.feedback.lastAction = null;
   GameState.feedback.click = null;
 }

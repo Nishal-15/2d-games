@@ -31,14 +31,19 @@ export const LEVEL_START = Object.freeze({
   timer: 120, // seconds
 });
 
-// ---------- Resources (defaults; levels.js may override max/start/reserve) ----------
+// ---------- Resources (defaults; levels.js may override max/start/capacity) ----------
 export const RESOURCE_RULES = Object.freeze({
-  water: {
-    max: 100,         // pack capacity
-    start: 100,
+  water: {            // station tank supply (the global water pool)
+    max: 200,
+    start: 200,
+    regenRate: 0.5,   // recycler trickle per second…
+    regenDelay: 2,    // …resuming this many seconds after the last draw
+  },
+  canister: {         // water the farmer carries
+    capacity: 40,     // carry limit
+    start: 0,         // levels start with an empty canister
+    fillRate: 25,     // per second while filling at the dispenser
     pourCost: 10,     // water per pour on a pot
-    refillRate: 35,   // per second while holding E at the tank
-    tankReserve: 200, // total water the station tank can give this level
   },
   light: {
     max: 100,         // lamp battery capacity
