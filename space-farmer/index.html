@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Space Farmer</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="stage">
+    <!-- Internal resolution is fixed at 960x540; CSS scales it down on small screens. -->
+    <canvas id="game" width="960" height="540">
+      Your browser does not support HTML5 Canvas.
+    </canvas>
+  </main>
+
+  <!-- ES module entry point. Must be served over http(s), not file://. -->
+  <script type="module" src="js/game.js"></script>
+</body>
+</html>
