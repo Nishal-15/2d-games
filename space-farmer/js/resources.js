@@ -28,6 +28,7 @@ export class WaterTank extends Sprite {
       color: TANK.body,
       imageKey: 'waterTank',
       animation: new Animation({ frames: 6, fps: 5 }), // rising bubbles
+      solid: true, // blocks walking; the player can float up and stand on it
     });
     this.level = level; // 0..1 fill shown in the window
   }
@@ -120,6 +121,7 @@ export class Lamp extends Sprite {
       color: LAMP.shade,
       imageKey: 'lamp',
       animation: new Animation({ frames: FLICKER.length, fps: 8 }),
+      solid: true, // the lamp head blocks floating through it
     });
     this.on = on;
     this.cordTop = cordTop;

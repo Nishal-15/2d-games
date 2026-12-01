@@ -41,10 +41,12 @@ export const GameState = {
   water: 0,       // remaining water units
   light: 0,       // remaining light units
 
-  entities: null, // { slots, pots, farmer, tank, lamp } — built per level by levels.js
+  entities: null, // { slots, pots, player, tank, lamp } — built per level by levels.js
+  nearbyPot: null, // pot within the player's interaction radius (closest), or null
 
   debug: {
-    show: false,  // FPS + state inspector overlay
+    show: false,         // FPS + state inspector overlay (F)
+    showHitboxes: false, // collision boxes, play area and interaction radius (H)
   },
 
   // Visual feedback for input until real gameplay consumes it.
@@ -83,6 +85,7 @@ export function loadLevel(level) {
   GameState.water = LEVEL_START.water;
   GameState.light = LEVEL_START.light;
   GameState.entities = buildScene(level);
+  GameState.nearbyPot = null;
   GameState.feedback.lastAction = null;
   GameState.feedback.click = null;
 }
@@ -91,7 +94,12 @@ export function loadLevel(level) {
 export function getDrawList(state = GameState) {
   const entities = state.entities;
   if (!entities) return [];
-  return [entities.tank, ...entities.pots, entities.farmer, entities.lamp];
+  return [entities.tank, ...entities.pots, entities.player, entities.lamp];
+}
+
+/** Sprites that block the player. */
+export function getObstacles(state = GameState) {
+  return getDrawList(state).filter((sprite) => sprite.solid);
 }
 
 export function isFinalLevel() {

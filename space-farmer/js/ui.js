@@ -2,8 +2,9 @@
  * ui.js — all drawing of screens, overlays and debug info.
  * Pure drawing: reads GameState, never changes it.
  */
-import { WIDTH, HEIGHT, TOTAL_LEVELS } from './config.js';
+import { WIDTH, HEIGHT, TOTAL_LEVELS, PLAY_AREA, INTERACTION_RADIUS } from './config.js';
 import { drawStation, drawSlots } from './station.js';
+import { rectsOverlap, boundsCenter } from './collision.js';
 
 const FONT = 'system-ui, sans-serif';
 const MONO = 'ui-monospace, Consolas, monospace';
@@ -97,13 +98,41 @@ export function drawPlaying(ctx, state, inputView, sprites) {
   drawStation(ctx, state.animTime);
   drawSlots(ctx, state.entities?.slots ?? []);
   for (const sprite of sprites) sprite.draw(ctx);
+  drawInteractionPrompt(ctx, state);
 
   centeredText(ctx, `Level ${state.level} of ${TOTAL_LEVELS}`, 19, { size: 16, bold: true, color: COLORS.subtle });
   drawLastAction(ctx, state);
   drawClickRipple(ctx, state);
   drawCursor(ctx, inputView.pointer);
 
-  hint(ctx, 'E interact · Space tool · Click · R restart · P pause · F debug + hitboxes · 1 win · 2 lose');
+  hint(ctx, 'A/D move · W thrust · S dive · E interact · Space tool · R restart · P pause · F debug · H hitboxes · 1/2 win/lose');
+}
+
+/** Bobbing "E" key badge above the pot the player can interact with. */
+function drawInteractionPrompt(ctx, state) {
+  const pot = state.nearbyPot;
+  if (!pot) return;
+
+  const x = pot.centerX;
+  const y = pot.y - 18 + Math.sin(state.animTime * 4) * 3;
+
+  ctx.save();
+  ctx.shadowColor = COLORS.glow;
+  ctx.shadowBlur = 10;
+  ctx.fillStyle = 'rgba(10, 12, 31, 0.85)';
+  ctx.strokeStyle = COLORS.glow;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(x - 11, y - 11, 22, 22, 5);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.fillStyle = COLORS.glow;
+  ctx.font = `bold 13px ${FONT}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('E', x, y + 1);
 }
 
 function drawLastAction(ctx, state) {
@@ -178,17 +207,77 @@ export function drawLose(ctx, state) {
 }
 
 // ---------- Debug ----------
-/** Outline every sprite's collision box (getBounds). */
-export function drawSpriteBounds(ctx, sprites) {
+const HITBOX_COLORS = {
+  player: '#4fd8ff',
+  solid: '#ff4f6b',
+  pot: '#5dffa0',
+  other: '#ff4fd8',
+  playArea: '#ffd35d',
+};
+
+/**
+ * Hitbox debug view (H):
+ *   cyan = player, red = solid obstacle, green = pot, yellow = play area.
+ *   Boxes the player currently overlaps are filled; the dashed circle is the
+ *   interaction radius, with a line to the pot in reach.
+ */
+export function drawHitboxes(ctx, state, sprites) {
+  const player = state.entities?.player;
+  if (!player) return;
+  const playerBounds = player.getBounds();
+
   ctx.save();
-  ctx.strokeStyle = '#ff4fd8';
   ctx.lineWidth = 1;
-  ctx.setLineDash([4, 3]);
+
+  ctx.setLineDash([6, 4]);
+  ctx.strokeStyle = HITBOX_COLORS.playArea;
+  ctx.strokeRect(PLAY_AREA.left + 0.5, PLAY_AREA.top + 0.5,
+    PLAY_AREA.right - PLAY_AREA.left - 1, PLAY_AREA.bottom - PLAY_AREA.top - 1);
+  ctx.setLineDash([]);
+
   for (const sprite of sprites) {
     const b = sprite.getBounds();
+    const color = hitboxColor(sprite, player, state);
+    if (sprite !== player && rectsOverlap(playerBounds, b)) {
+      ctx.fillStyle = color;
+      ctx.globalAlpha = 0.25;
+      ctx.fillRect(b.x, b.y, b.w, b.h);
+      ctx.globalAlpha = 1;
+    }
+    ctx.strokeStyle = color;
     ctx.strokeRect(b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1);
   }
+
+  // Interaction radius around the player's hitbox center.
+  const center = boundsCenter(playerBounds);
+  ctx.strokeStyle = HITBOX_COLORS.player;
+  ctx.setLineDash([3, 3]);
+  ctx.beginPath();
+  ctx.arc(center.x, center.y, INTERACTION_RADIUS, 0, Math.PI * 2);
+  ctx.stroke();
+
+  if (state.nearbyPot) {
+    const target = boundsCenter(state.nearbyPot.getBounds());
+    ctx.strokeStyle = HITBOX_COLORS.pot;
+    ctx.beginPath();
+    ctx.moveTo(center.x, center.y);
+    ctx.lineTo(target.x, target.y);
+    ctx.stroke();
+  }
   ctx.restore();
+
+  ctx.fillStyle = HITBOX_COLORS.playArea;
+  ctx.font = `11px ${MONO}`;
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'top';
+  ctx.fillText('HITBOXES  cyan player · red solid · green pot', WIDTH - 44, 44);
+}
+
+function hitboxColor(sprite, player, state) {
+  if (sprite === player) return HITBOX_COLORS.player;
+  if (sprite.solid) return HITBOX_COLORS.solid;
+  if (state.entities.pots.includes(sprite)) return HITBOX_COLORS.pot;
+  return HITBOX_COLORS.other;
 }
 
 /** FPS + live GameState and input inspector, top-left. */
@@ -203,6 +292,8 @@ export function drawDebugPanel(ctx, state, fps, inputView) {
     `water  ${state.water}`,
     `light  ${state.light}`,
     `move   ${move.x.toFixed(2)}, ${move.y.toFixed(2)}`,
+    ...playerDebugRows(state.entities?.player),
+    `near   ${state.nearbyPot ? `slot ${state.nearbyPot.slotIndex + 1}` : '-'}`,
     `mouse  ${Math.round(pointer.x)}, ${Math.round(pointer.y)}${pointer.down ? ' [down]' : ''}`,
     `keys   ${heldCodes.join(' ') || '-'}`,
   ];
@@ -218,6 +309,15 @@ export function drawDebugPanel(ctx, state, fps, inputView) {
     ctx.fillStyle = i === 0 ? fpsColor(fps) : COLORS.text;
     ctx.fillText(row, 16, 20 + i * lineHeight);
   });
+}
+
+function playerDebugRows(player) {
+  if (!player) return [];
+  return [
+    `pos    ${Math.round(player.x)}, ${Math.round(player.y)}`,
+    `vel    ${Math.round(player.vx)}, ${Math.round(player.vy)}`,
+    `anim   ${player.animationName}${player.onGround ? '' : ' (air)'}`,
+  ];
 }
 
 function fpsColor(fps) {

@@ -8,11 +8,9 @@
  *   3. drawStatusLights   small blinking LEDs
  * Uses GameState.animTime, so everything freezes while paused.
  */
-import { WIDTH, HEIGHT, FLOOR_Y } from './config.js';
+import { WIDTH, HEIGHT, FLOOR_Y, CEILING_Y, PILLAR_W } from './config.js';
 
 // ---------- Layout ----------
-export const CEILING_Y = 36;   // bottom edge of the ceiling band (lamp cords hang from here)
-const PILLAR_W = 34;
 export const VIEWPORT = Object.freeze({ x: 250, y: 66, w: 460, h: 190, radius: 18 });
 export const SLOT_PAD_WIDTH = 72;
 

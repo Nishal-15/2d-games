@@ -6,7 +6,8 @@
 import { WIDTH, HEIGHT } from './config.js';
 import { createLoop } from './loop.js';
 import * as input from './input.js';
-import { STATES, GameState, setState, resetRun, loadLevel, isFinalLevel, getDrawList } from './state.js';
+import { STATES, GameState, setState, resetRun, loadLevel, isFinalLevel, getDrawList, getObstacles } from './state.js';
+import { findNearestPot } from './collision.js';
 import { loadAssets } from './assets.js';
 import * as ui from './ui.js';
 
@@ -45,6 +46,7 @@ function update(dt) {
 /** Keys that work on every screen. */
 function handleGlobalInput() {
   if (input.wasPressed('toggleDebug')) GameState.debug.show = !GameState.debug.show;
+  if (input.wasPressed('toggleHitboxes')) GameState.debug.showHitboxes = !GameState.debug.showHitboxes;
   if (input.wasPressed('pause')) togglePause();
   if (input.wasPressed('restart')) restart();
 }
@@ -56,10 +58,19 @@ function confirmPressed() {
 
 function updatePlaying(dt) {
   GameState.timer = Math.max(0, GameState.timer - dt);
-  for (const sprite of getDrawList()) sprite.update(dt);
 
-  // Placeholder hooks: real player/plant behaviour arrives in later phases.
-  if (input.wasPressed('interact')) recordAction('Interact (E)');
+  const { player, pots } = GameState.entities;
+  player.update(dt, readPlayerControls(), getObstacles());
+  for (const sprite of getDrawList()) {
+    if (sprite !== player) sprite.update(dt);
+  }
+  GameState.nearbyPot = findNearestPot(player, pots);
+
+  // Placeholder hooks: real watering/lighting behaviour arrives in later phases.
+  if (input.wasPressed('interact')) {
+    const pot = GameState.nearbyPot;
+    recordAction(pot ? `Interact: slot ${pot.slotIndex + 1} (stage ${pot.stage})` : 'Interact: nothing in reach');
+  }
   if (input.wasPressed('useTool')) recordAction('Use tool (Space)');
   if (input.pointer.pressed) {
     GameState.feedback.click = { x: input.pointer.x, y: input.pointer.y, at: GameState.animTime };
@@ -68,6 +79,15 @@ function updatePlaying(dt) {
 
   if (input.wasPressed('debugCompleteLevel')) completeLevel();
   else if (input.wasPressed('debugLose')) loseLevel();
+}
+
+/** Translate input actions into the plain controls object the Player expects. */
+function readPlayerControls() {
+  return {
+    moveX: Number(input.isDown('moveRight')) - Number(input.isDown('moveLeft')),
+    up: input.isDown('moveUp'),
+    down: input.isDown('moveDown'),
+  };
 }
 
 function recordAction(label) {
@@ -107,10 +127,8 @@ function render() {
       break;
   }
 
-  if (GameState.debug.show) {
-    if (inWorld) ui.drawSpriteBounds(ctx, sprites);
-    ui.drawDebugPanel(ctx, GameState, loop.fps, inputView);
-  }
+  if (inWorld && GameState.debug.showHitboxes) ui.drawHitboxes(ctx, GameState, sprites);
+  if (GameState.debug.show) ui.drawDebugPanel(ctx, GameState, loop.fps, inputView);
 }
 
 const loop = createLoop({ update, render });

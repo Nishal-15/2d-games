@@ -6,14 +6,12 @@
  * `plants` gives the starting growth stage per slot (null = empty slot);
  * the current values are a showcase until growth rules arrive.
  */
-import { WIDTH, FLOOR_Y } from './config.js';
-import { CEILING_Y } from './station.js';
-import { Farmer } from './player.js';
+import { FLOOR_Y, CEILING_Y, PLAY_AREA } from './config.js';
+import { Player } from './player.js';
 import { PlantPot, POT_WIDTH, POT_HEIGHT } from './plant.js';
 import { WaterTank, Lamp } from './resources.js';
 
 export const SLOT_COUNT_RANGE = Object.freeze({ min: 4, max: 6 });
-const PLAY_AREA = Object.freeze({ left: 34, right: WIDTH - 34 }); // inside the side pillars
 const LAMP_BEAM_MARGIN = 50; // beam reaches this far past the outer slots
 
 /** Evenly spaced row of slot positions centered on `centerX`. */
@@ -28,14 +26,14 @@ export const LEVEL_LAYOUTS = Object.freeze({
     slots: slotRow({ count: 4, centerX: 590, spacing: 110 }),
     plants: [0, 1, 2, 3],
     tank: { x: 50 },
-    farmer: { x: 180 },
+    player: { x: 180 },
     lamp: { y: 150 },
   },
   2: {
     slots: slotRow({ count: 6, centerX: 590, spacing: 92 }),
     plants: [0, 1, 2, 3, null, 1],
     tank: { x: 50 },
-    farmer: { x: 180 },
+    player: { x: 180 },
     lamp: { y: 150 },
   },
 });
@@ -48,7 +46,7 @@ export function getLayout(level) {
 
 /**
  * Build every sprite for `level`.
- * @returns {{ slots: object[], pots: PlantPot[], farmer: Farmer, tank: WaterTank, lamp: Lamp }}
+ * @returns {{ slots: object[], pots: PlantPot[], player: Player, tank: WaterTank, lamp: Lamp }}
  */
 export function buildScene(level) {
   const layout = getLayout(level);
@@ -57,6 +55,7 @@ export function buildScene(level) {
   const slots = layout.slots.map((pos, index) => {
     const stage = layout.plants[index] ?? null;
     const pot = stage === null ? null : new PlantPot(pos.x - POT_WIDTH / 2, pos.y - POT_HEIGHT, { stage });
+    if (pot) pot.slotIndex = index;
     return { index, x: pos.x, y: pos.y, pot };
   });
 
@@ -72,13 +71,13 @@ export function buildScene(level) {
 
   const tank = new WaterTank(layout.tank.x, 0, { level: 0.75 });
   tank.y = FLOOR_Y - tank.h;
-  const farmer = new Farmer(layout.farmer.x, 0);
-  farmer.y = FLOOR_Y - farmer.h;
+  const player = new Player(layout.player.x, 0);
+  player.y = FLOOR_Y - player.h;
 
   return {
     slots,
     pots: slots.map((slot) => slot.pot).filter(Boolean),
-    farmer,
+    player,
     tank,
     lamp,
   };

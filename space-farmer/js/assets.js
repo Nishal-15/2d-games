@@ -8,7 +8,7 @@
  * If `src` is null or the file fails to load, the procedural drawing is used instead.
  */
 export const ASSET_MANIFEST = Object.freeze({
-  farmer:    { src: null, frameWidth: 36, frameHeight: 56 }, // frames: idle bob 0-1
+  player:    { src: null, frameWidth: 36, frameHeight: 56 }, // frames: idle 0-1, walk 2-5, float 6-7
   plantPot:  { src: null, frameWidth: 56, frameHeight: 80 }, // frames: growth stage 0-3
   waterTank: { src: null, frameWidth: 64, frameHeight: 104 },
   lamp:      { src: null, frameWidth: 64, frameHeight: 34 },

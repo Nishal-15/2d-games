@@ -19,8 +19,9 @@ export class Sprite {
    * @param {string} [options.imageKey]   key into ASSET_MANIFEST
    * @param {import('./animation.js').Animation} [options.animation]
    * @param {{x:number,y:number,w:number,h:number}} [options.hitbox]  collision box relative to x, y
+   * @param {boolean} [options.solid]  blocks the player's movement
    */
-  constructor({ x = 0, y = 0, w = 32, h = 32, color = '#ff00ff', imageKey = null, animation = null, hitbox = null }) {
+  constructor({ x = 0, y = 0, w = 32, h = 32, color = '#ff00ff', imageKey = null, animation = null, hitbox = null, solid = false }) {
     this.x = x;
     this.y = y;
     this.w = w;
@@ -29,6 +30,7 @@ export class Sprite {
     this.imageKey = imageKey;
     this.animation = animation;
     this.hitbox = hitbox;
+    this.solid = solid;
     this.visible = true;
   }
 
