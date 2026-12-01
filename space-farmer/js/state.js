@@ -3,7 +3,8 @@
  * Every module reads and writes game data here; nothing keeps its own copy.
  */
 import { TOTAL_LEVELS, LEVEL_START } from './config.js';
-import { buildScene } from './levels.js';
+import { buildScene, getLayout } from './levels.js';
+import { resources, resetResources } from './resources.js';
 
 // ---------- States ----------
 export const STATES = Object.freeze({
@@ -38,11 +39,13 @@ export const GameState = {
   level: 1,       // 1-based level number
   score: 0,
   timer: 0,       // seconds remaining in the current level
-  water: 0,       // remaining water units
-  light: 0,       // remaining light units
+
+  // { water, light, tankReserve, tankCapacity } — owned by resources.js (same object).
+  resources,
 
   entities: null, // { slots, pots, player, tank, lamp } — built per level by levels.js
   nearbyPot: null, // pot within the player's interaction radius (closest), or null
+  nearTank: false, // player is close enough to the water tank to refill
 
   debug: {
     show: false,         // FPS + state inspector overlay (F)
@@ -82,10 +85,10 @@ export function resetRun() {
 export function loadLevel(level) {
   GameState.level = level;
   GameState.timer = LEVEL_START.timer;
-  GameState.water = LEVEL_START.water;
-  GameState.light = LEVEL_START.light;
+  resetResources(getLayout(level).resources);
   GameState.entities = buildScene(level);
   GameState.nearbyPot = null;
+  GameState.nearTank = false;
   GameState.feedback.lastAction = null;
   GameState.feedback.click = null;
 }

@@ -9,7 +9,7 @@
 import { FLOOR_Y, CEILING_Y, PLAY_AREA } from './config.js';
 import { Player } from './player.js';
 import { PlantPot, POT_WIDTH, POT_HEIGHT } from './plant.js';
-import { WaterTank, Lamp } from './resources.js';
+import { WaterTank, Lamp } from './equipment.js';
 
 export const SLOT_COUNT_RANGE = Object.freeze({ min: 4, max: 6 });
 const LAMP_BEAM_MARGIN = 50; // beam reaches this far past the outer slots
@@ -28,6 +28,8 @@ export const LEVEL_LAYOUTS = Object.freeze({
     tank: { x: 50 },
     player: { x: 180 },
     lamp: { y: 150 },
+    // Overrides for config.js RESOURCE_RULES: { water: { max, start }, light: { max, start }, tankReserve }
+    resources: { tankReserve: 250 }, // tutorial: a little extra water
   },
   2: {
     slots: slotRow({ count: 6, centerX: 590, spacing: 92 }),
@@ -35,6 +37,7 @@ export const LEVEL_LAYOUTS = Object.freeze({
     tank: { x: 50 },
     player: { x: 180 },
     lamp: { y: 150 },
+    resources: {}, // defaults for now; the strict Level 2 cap comes with its own phase
   },
 });
 
@@ -69,7 +72,7 @@ export function buildScene(level) {
   });
   lamp.x = (rowLeft + rowRight) / 2 - lamp.w / 2;
 
-  const tank = new WaterTank(layout.tank.x, 0, { level: 0.75 });
+  const tank = new WaterTank(layout.tank.x, 0, { level: 1 }); // gauge follows the reserve each frame
   tank.y = FLOOR_Y - tank.h;
   const player = new Player(layout.player.x, 0);
   player.y = FLOOR_Y - player.h;

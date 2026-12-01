@@ -99,22 +99,31 @@ export function drawPlaying(ctx, state, inputView, sprites) {
   drawSlots(ctx, state.entities?.slots ?? []);
   for (const sprite of sprites) sprite.draw(ctx);
   drawInteractionPrompt(ctx, state);
+  drawResourceMeters(ctx, state.resources);
 
   centeredText(ctx, `Level ${state.level} of ${TOTAL_LEVELS}`, 19, { size: 16, bold: true, color: COLORS.subtle });
   drawLastAction(ctx, state);
   drawClickRipple(ctx, state);
   drawCursor(ctx, inputView.pointer);
 
-  hint(ctx, 'A/D move · W thrust · S dive · E interact · Space tool · R restart · P pause · F debug · H hitboxes · 1/2 win/lose');
+  hint(ctx, 'A/D move · W thrust · E water pot / hold at tank · Space lamp on/off · R restart · P pause · F debug · H hitboxes');
 }
 
-/** Bobbing "E" key badge above the pot the player can interact with. */
+/** Bobbing "E" key badge above whatever the player can interact with (tank first, then pot). */
 function drawInteractionPrompt(ctx, state) {
-  const pot = state.nearbyPot;
-  if (!pot) return;
+  const tank = state.nearTank ? state.entities.tank : null;
+  const target = tank ?? state.nearbyPot;
+  if (!target) return;
 
-  const x = pot.centerX;
-  const y = pot.y - 18 + Math.sin(state.animTime * 4) * 3;
+  const x = target.centerX;
+  const y = target.y - 18 + Math.sin(state.animTime * 4) * 3;
+  if (tank) {
+    ctx.fillStyle = COLORS.glow;
+    ctx.font = `bold 11px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.fillText('hold to refill', x, y - 14);
+  }
 
   ctx.save();
   ctx.shadowColor = COLORS.glow;
@@ -133,6 +142,41 @@ function drawInteractionPrompt(ctx, state) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('E', x, y + 1);
+}
+
+// ---------- Resource meters (placeholder until the HUD phase) ----------
+const METER = { x: 46, y: 46, w: 150, h: 10, gap: 22 };
+const METER_COLORS = { water: '#4fb4ff', light: '#ffd35d', track: 'rgba(255, 255, 255, 0.12)', low: '#ff6b6b' };
+const LOW_RATIO = 0.2;
+
+function drawResourceMeters(ctx, resources) {
+  if (!resources) return;
+  drawMeter(ctx, 0, 'WATER', resources.water, METER_COLORS.water);
+  drawMeter(ctx, 1, 'LIGHT', resources.light, METER_COLORS.light);
+
+  ctx.fillStyle = COLORS.hint;
+  ctx.font = `11px ${MONO}`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillText(`tank reserve ${Math.round(resources.tankReserve)}`, METER.x, METER.y + METER.gap * 2 - 2);
+}
+
+function drawMeter(ctx, row, label, pool, color) {
+  const y = METER.y + row * METER.gap;
+  const ratio = pool.max > 0 ? pool.amount / pool.max : 0;
+
+  ctx.fillStyle = METER_COLORS.track;
+  ctx.fillRect(METER.x + 46, y, METER.w, METER.h);
+  ctx.fillStyle = ratio <= LOW_RATIO ? METER_COLORS.low : color;
+  ctx.fillRect(METER.x + 46, y, METER.w * ratio, METER.h);
+
+  ctx.font = `bold 11px ${MONO}`;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = color;
+  ctx.fillText(label, METER.x, y + METER.h / 2);
+  ctx.fillStyle = COLORS.text;
+  ctx.fillText(`${Math.ceil(pool.amount)}/${pool.max}`, METER.x + 52 + METER.w, y + METER.h / 2);
 }
 
 function drawLastAction(ctx, state) {
@@ -289,8 +333,9 @@ export function drawDebugPanel(ctx, state, fps, inputView) {
     `level  ${state.level}`,
     `score  ${state.score}`,
     `timer  ${state.timer.toFixed(1)}`,
-    `water  ${state.water}`,
-    `light  ${state.light}`,
+    `water  ${state.resources.water.amount.toFixed(1)} / ${state.resources.water.max}`,
+    `light  ${state.resources.light.amount.toFixed(1)} / ${state.resources.light.max}`,
+    `tank   ${state.resources.tankReserve.toFixed(1)}`,
     `move   ${move.x.toFixed(2)}, ${move.y.toFixed(2)}`,
     ...playerDebugRows(state.entities?.player),
     `near   ${state.nearbyPot ? `slot ${state.nearbyPot.slotIndex + 1}` : '-'}`,

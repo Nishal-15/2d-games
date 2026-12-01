@@ -3,11 +3,12 @@
  * Owns the canvas, runs the loop, polls input once per frame and
  * routes update/render by GameState.current.
  */
-import { WIDTH, HEIGHT } from './config.js';
+import { WIDTH, HEIGHT, RESOURCE_RULES } from './config.js';
 import { createLoop } from './loop.js';
 import * as input from './input.js';
 import { STATES, GameState, setState, resetRun, loadLevel, isFinalLevel, getDrawList, getObstacles } from './state.js';
-import { findNearestPot } from './collision.js';
+import { findNearestPot, playerNearSprite } from './collision.js';
+import { useWater, canUseLight, refillWater, updateResources, tankFillRatio } from './resources.js';
 import { loadAssets } from './assets.js';
 import * as ui from './ui.js';
 
@@ -59,19 +60,17 @@ function confirmPressed() {
 function updatePlaying(dt) {
   GameState.timer = Math.max(0, GameState.timer - dt);
 
-  const { player, pots } = GameState.entities;
+  const { player, pots, tank, lamp } = GameState.entities;
   player.update(dt, readPlayerControls(), getObstacles());
   for (const sprite of getDrawList()) {
     if (sprite !== player) sprite.update(dt);
   }
   GameState.nearbyPot = findNearestPot(player, pots);
+  GameState.nearTank = playerNearSprite(player, tank);
 
-  // Placeholder hooks: real watering/lighting behaviour arrives in later phases.
-  if (input.wasPressed('interact')) {
-    const pot = GameState.nearbyPot;
-    recordAction(pot ? `Interact: slot ${pot.slotIndex + 1} (stage ${pot.stage})` : 'Interact: nothing in reach');
-  }
-  if (input.wasPressed('useTool')) recordAction('Use tool (Space)');
+  applyResourceRules(dt, lamp, tank);
+  handleResourceActions(dt, lamp);
+
   if (input.pointer.pressed) {
     GameState.feedback.click = { x: input.pointer.x, y: input.pointer.y, at: GameState.animTime };
     recordAction(`Click (${Math.round(input.pointer.x)}, ${Math.round(input.pointer.y)})`);
@@ -79,6 +78,63 @@ function updatePlaying(dt) {
 
   if (input.wasPressed('debugCompleteLevel')) completeLevel();
   else if (input.wasPressed('debugLose')) loseLevel();
+}
+
+// ---------- Resources ----------
+/** Lamp drain / battery regen, and keep the tank gauge in sync with the reserve. */
+function applyResourceRules(dt, lamp, tank) {
+  const { lampDepleted } = updateResources(dt, { lampOn: lamp.on });
+  if (lampDepleted) {
+    lamp.on = false;
+    recordAction('Lamp battery empty: lamp switched off');
+  }
+  tank.level = tankFillRatio();
+}
+
+/**
+ * E (hold) at the tank: refill water.   E (tap) at a pot: pour water.
+ * Space: switch the grow lamp on/off.
+ * Pouring only spends water for now; plant growth reacts in a later phase.
+ */
+function handleResourceActions(dt, lamp) {
+  if (GameState.nearTank) {
+    if (input.isDown('interact')) refillWater(dt);
+    if (input.wasPressed('interact')) recordAction(describeRefill());
+  } else if (input.wasPressed('interact')) {
+    pourOn(GameState.nearbyPot);
+  }
+
+  if (input.wasPressed('useTool')) toggleLamp(lamp);
+}
+
+function describeRefill() {
+  const { water, tankReserve } = GameState.resources;
+  if (tankReserve <= 0) return 'Station tank is empty';
+  if (water.amount >= water.max) return 'Water pack is already full';
+  return 'Refilling water…';
+}
+
+function pourOn(pot) {
+  if (!pot) {
+    recordAction('Nothing in reach');
+    return;
+  }
+  const cost = RESOURCE_RULES.water.pourCost;
+  recordAction(useWater(cost)
+    ? `Watered slot ${pot.slotIndex + 1} (−${cost} water)`
+    : 'Not enough water: refill at the tank');
+}
+
+function toggleLamp(lamp) {
+  if (lamp.on) {
+    lamp.on = false;
+    recordAction('Lamp off: battery recharging');
+  } else if (canUseLight(RESOURCE_RULES.light.minToSwitchOn)) {
+    lamp.on = true;
+    recordAction('Lamp on');
+  } else {
+    recordAction('Battery too low to switch the lamp on');
+  }
 }
 
 /** Translate input actions into the plain controls object the Player expects. */

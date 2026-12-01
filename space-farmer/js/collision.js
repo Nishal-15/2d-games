@@ -29,15 +29,20 @@ export function distanceToRect(px, py, b) {
   return Math.hypot(px - nearestX, py - nearestY);
 }
 
-/** Distance from the player's hitbox center to the pot's bounds. */
-export function distanceToPot(player, pot) {
+/** Distance from the player's hitbox center to a sprite's bounds. */
+export function distanceToSprite(player, sprite) {
   const center = boundsCenter(player.getBounds());
-  return distanceToRect(center.x, center.y, pot.getBounds());
+  return distanceToRect(center.x, center.y, sprite.getBounds());
+}
+
+/** True if any sprite (tank, switch, …) is within the player's interaction radius. */
+export function playerNearSprite(player, sprite, radius = INTERACTION_RADIUS) {
+  return distanceToSprite(player, sprite) <= radius;
 }
 
 /** True if the pot is within the player's interaction radius. */
 export function playerNearPot(player, pot, radius = INTERACTION_RADIUS) {
-  return distanceToPot(player, pot) <= radius;
+  return playerNearSprite(player, pot, radius);
 }
 
 /** Closest pot inside the interaction radius, or null. */
@@ -45,7 +50,7 @@ export function findNearestPot(player, pots, radius = INTERACTION_RADIUS) {
   let nearest = null;
   let nearestDistance = Infinity;
   for (const pot of pots) {
-    const distance = distanceToPot(player, pot);
+    const distance = distanceToSprite(player, pot);
     if (distance <= radius && distance < nearestDistance) {
       nearest = pot;
       nearestDistance = distance;

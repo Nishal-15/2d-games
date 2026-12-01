@@ -29,8 +29,25 @@ export const TOTAL_LEVELS = 2;
 // Placeholder starting values; per-level tuning moves to levels.js later.
 export const LEVEL_START = Object.freeze({
   timer: 120, // seconds
-  water: 100,
-  light: 100,
+});
+
+// ---------- Resources (defaults; levels.js may override max/start/reserve) ----------
+export const RESOURCE_RULES = Object.freeze({
+  water: {
+    max: 100,         // pack capacity
+    start: 100,
+    pourCost: 10,     // water per pour on a pot
+    refillRate: 35,   // per second while holding E at the tank
+    tankReserve: 200, // total water the station tank can give this level
+  },
+  light: {
+    max: 100,         // lamp battery capacity
+    start: 100,
+    drainRate: 4,     // per second while the lamp is on
+    regenRate: 6,     // per second while the lamp is off…
+    regenDelay: 1.5,  // …once it has been off this many seconds
+    minToSwitchOn: 5, // battery needed to turn the lamp back on
+  },
 });
 
 // ---------- Input actions → KeyboardEvent.code values ----------

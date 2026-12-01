@@ -1,194 +1,122 @@
 /**
- * resources.js — sprites for the two resource sources: the water tank and the grow lamp.
- * Appearance only for now. Resource pools, consumption and caps come later.
+ * resources.js — the two limited resources: water and light energy.
+ *
+ * Rules (numbers in config.js RESOURCE_RULES, per-level overrides in levels.js):
+ *   WATER   capped tank on the farmer's pack. Spent in fixed amounts (one pour per pot).
+ *           No passive regen. Refill rule: hold E at the water tank to pump from the
+ *           station reserve, which is finite for the whole level.
+ *   LIGHT   battery for the grow lamp. Drains continuously while the lamp is on.
+ *           Regen rule: recharges slowly while the lamp is off, after a short delay.
+ *
+ * useWater / useLight are all-or-nothing: they return false and spend nothing
+ * when the pool can't cover the full amount.
+ *
+ * The pools live in the exported `resources` object, which GameState.resources
+ * points at, so there is still one source of truth.
  */
-import { Sprite } from './sprite.js';
-import { Animation } from './animation.js';
-import { FLOOR_Y } from './config.js';
+import { RESOURCE_RULES } from './config.js';
 
-// ---------- Water tank ----------
-const TANK = {
-  body: '#7f8bb8',
-  cap: '#a3aed6',
-  legs: '#3a4170',
-  window: '#0d1230',
-  waterTop: '#7dd3ff',
-  waterBottom: '#1f6fd1',
-  pipe: '#5a648f',
-  valve: '#ff6b6b',
+// Absorbs floating-point dust so "exactly enough" always counts as enough.
+const EPSILON = 1e-6;
+
+/** @typedef {{ amount: number, max: number, sinceUse: number }} Pool */
+
+export const resources = {
+  water: createPool(0, 0),
+  light: createPool(0, 0),
+  tankReserve: 0,   // water left in the station tank this level
+  tankCapacity: 0,  // reserve at level start (for the tank's fill gauge)
 };
 
-export class WaterTank extends Sprite {
-  constructor(x, y, { level = 1 } = {}) {
-    super({
-      x,
-      y,
-      w: 64,
-      h: 104,
-      color: TANK.body,
-      imageKey: 'waterTank',
-      animation: new Animation({ frames: 6, fps: 5 }), // rising bubbles
-      solid: true, // blocks walking; the player can float up and stand on it
-    });
-    this.level = level; // 0..1 fill shown in the window
-  }
-
-  drawShape(ctx) {
-    const { x, y, w, h } = this;
-
-    // Legs, body, cap.
-    ctx.fillStyle = TANK.legs;
-    ctx.fillRect(x + 8, y + h - 10, 8, 10);
-    ctx.fillRect(x + w - 16, y + h - 10, 8, 10);
-
-    ctx.fillStyle = TANK.body;
-    ctx.beginPath();
-    ctx.roundRect(x, y + 8, w, h - 18, 10);
-    ctx.fill();
-
-    ctx.fillStyle = TANK.cap;
-    ctx.beginPath();
-    ctx.roundRect(x + 6, y, w - 12, 12, 4);
-    ctx.fill();
-
-    // Outlet pipe and valve on the right.
-    ctx.fillStyle = TANK.pipe;
-    ctx.fillRect(x + w, y + h - 34, 10, 8);
-    ctx.fillStyle = TANK.valve;
-    ctx.beginPath();
-    ctx.arc(x + w + 10, y + h - 30, 5, 0, Math.PI * 2);
-    ctx.fill();
-
-    this.drawWindow(ctx, { x: x + 12, y: y + 20, w: w - 24, h: h - 42 });
-  }
-
-  /** Glass window showing the water level, with bubbles. */
-  drawWindow(ctx, win) {
-    ctx.fillStyle = TANK.window;
-    ctx.beginPath();
-    ctx.roundRect(win.x, win.y, win.w, win.h, 6);
-    ctx.fill();
-
-    const waterHeight = win.h * Math.max(0, Math.min(1, this.level));
-    const waterTop = win.y + win.h - waterHeight;
-
-    ctx.save();
-    ctx.clip(); // keep water inside the rounded window
-
-    const gradient = ctx.createLinearGradient(0, waterTop, 0, win.y + win.h);
-    gradient.addColorStop(0, TANK.waterTop);
-    gradient.addColorStop(1, TANK.waterBottom);
-    ctx.fillStyle = gradient;
-    ctx.fillRect(win.x, waterTop, win.w, waterHeight);
-
-    if (waterHeight > 10) {
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
-      for (let i = 0; i < 3; i++) {
-        const rise = (this.frame * 7 + i * 17) % waterHeight;
-        ctx.beginPath();
-        ctx.arc(win.x + 8 + i * 10, win.y + win.h - rise, 2, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-    ctx.restore();
-
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.15)'; // glass highlight
-    ctx.fillRect(win.x + 4, win.y + 4, 4, win.h - 8);
-  }
+function createPool(amount, max) {
+  return { amount, max, sinceUse: Infinity };
 }
 
-// ---------- Grow lamp ----------
-const LAMP = {
-  cord: '#3a4170',
-  shade: '#5a648f',
-  bulbOn: '#fff3b0',
-  bulbOff: '#444a6b',
-  beam: [255, 230, 140], // rgb
-};
-const FLICKER = [1, 0.92, 1, 0.96]; // beam brightness per animation frame
+// ---------- Setup ----------
+/**
+ * Fill both pools for a new level.
+ * @param {object} [overrides]  { water: { max, start }, light: { max, start }, tankReserve }
+ */
+export function resetResources(overrides = {}) {
+  const water = { ...RESOURCE_RULES.water, ...overrides.water };
+  const light = { ...RESOURCE_RULES.light, ...overrides.light };
+
+  Object.assign(resources.water, createPool(Math.min(water.start, water.max), water.max));
+  Object.assign(resources.light, createPool(Math.min(light.start, light.max), light.max));
+  resources.tankReserve = overrides.tankReserve ?? water.tankReserve;
+  resources.tankCapacity = resources.tankReserve;
+}
+
+// ---------- Spending ----------
+/** Spend `amount` water. Returns false (and spends nothing) if there isn't enough. */
+export function useWater(amount) {
+  return spend(resources.water, amount);
+}
+
+/** Spend `amount` light energy. Returns false (and spends nothing) if there isn't enough. */
+export function useLight(amount) {
+  return spend(resources.light, amount);
+}
+
+export function canUseWater(amount) {
+  return resources.water.amount + EPSILON >= amount;
+}
+
+export function canUseLight(amount) {
+  return resources.light.amount + EPSILON >= amount;
+}
+
+function spend(pool, amount) {
+  if (!(amount >= 0)) throw new Error(`[resources] Invalid amount ${amount}`);
+  if (pool.amount + EPSILON < amount) return false;
+  pool.amount = Math.max(0, pool.amount - amount);
+  pool.sinceUse = 0;
+  return true;
+}
+
+/** Add up to `amount`, never past the cap. Returns how much was actually added. */
+function addToPool(pool, amount) {
+  const added = Math.max(0, Math.min(amount, pool.max - pool.amount));
+  pool.amount += added;
+  return added;
+}
+
+// ---------- Refill / regen ----------
+/**
+ * Pump water from the station reserve into the pack for `dt` seconds.
+ * @returns {number} water actually added (0 when full or the reserve is empty)
+ */
+export function refillWater(dt) {
+  const wanted = Math.min(RESOURCE_RULES.water.refillRate * dt, resources.tankReserve);
+  const added = addToPool(resources.water, wanted);
+  resources.tankReserve -= added;
+  return added;
+}
 
 /**
- * Hangs from a ceiling cord. Its bounds cover only the lamp head; the cord and
- * light beam are drawn separately so they stay when an image replaces the head.
+ * Per-frame light rules.
+ * @param {number} dt
+ * @param {{ lampOn: boolean }} world
+ * @returns {{ lampDepleted: boolean }} lampDepleted = the battery couldn't cover this frame
  */
-export class Lamp extends Sprite {
-  constructor(x, y, { on = true, cordTop = 0, beamBottom = FLOOR_Y, beamHalfWidth = 150 } = {}) {
-    super({
-      x,
-      y,
-      w: 64,
-      h: 34,
-      color: LAMP.shade,
-      imageKey: 'lamp',
-      animation: new Animation({ frames: FLICKER.length, fps: 8 }),
-      solid: true, // the lamp head blocks floating through it
-    });
-    this.on = on;
-    this.cordTop = cordTop;
-    this.beamBottom = beamBottom;
-    this.beamHalfWidth = beamHalfWidth;
+export function updateResources(dt, { lampOn }) {
+  const rules = RESOURCE_RULES.light;
+  const light = resources.light;
+  light.sinceUse += dt;
+
+  if (lampOn) {
+    return { lampDepleted: !useLight(rules.drainRate * dt) };
   }
+  if (light.sinceUse >= rules.regenDelay) addToPool(light, rules.regenRate * dt);
+  return { lampDepleted: false };
+}
 
-  draw(ctx) {
-    if (!this.visible) return;
-    this.drawCord(ctx);
-    if (this.on) this.drawBeam(ctx);
-    super.draw(ctx);
-  }
+// ---------- Queries ----------
+/** 0..1 fill of a pool, for meters. */
+export function fillRatio(pool) {
+  return pool.max > 0 ? pool.amount / pool.max : 0;
+}
 
-  drawCord(ctx) {
-    ctx.strokeStyle = LAMP.cord;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(this.centerX, this.cordTop);
-    ctx.lineTo(this.centerX, this.y);
-    ctx.stroke();
-  }
-
-  /** Additive light cone from the bulb down to the floor. */
-  drawBeam(ctx) {
-    const { x, y, w, h, centerX } = this;
-    const [r, g, b] = LAMP.beam;
-    const strength = FLICKER[this.animation.frame];
-
-    const gradient = ctx.createLinearGradient(0, y + h, 0, this.beamBottom);
-    gradient.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${0.35 * strength})`);
-    gradient.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
-
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.fillStyle = gradient;
-    ctx.beginPath();
-    ctx.moveTo(x + 10, y + h - 4);
-    ctx.lineTo(x + w - 10, y + h - 4);
-    ctx.lineTo(centerX + this.beamHalfWidth, this.beamBottom);
-    ctx.lineTo(centerX - this.beamHalfWidth, this.beamBottom);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-  }
-
-  drawShape(ctx) {
-    const { x, y, w, h, centerX } = this;
-
-    ctx.fillStyle = LAMP.shade;
-    ctx.beginPath();
-    ctx.moveTo(centerX - 10, y);
-    ctx.lineTo(centerX + 10, y);
-    ctx.lineTo(x + w, y + h - 6);
-    ctx.lineTo(x, y + h - 6);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.save();
-    if (this.on) {
-      ctx.shadowColor = LAMP.bulbOn;
-      ctx.shadowBlur = 16;
-    }
-    ctx.fillStyle = this.on ? LAMP.bulbOn : LAMP.bulbOff;
-    ctx.beginPath();
-    ctx.ellipse(centerX, y + h - 6, w / 2 - 8, 6, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
+export function tankFillRatio() {
+  return resources.tankCapacity > 0 ? resources.tankReserve / resources.tankCapacity : 0;
 }
