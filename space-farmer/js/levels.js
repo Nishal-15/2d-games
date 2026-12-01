@@ -3,13 +3,17 @@
  *
  * Each level lists its pot slots as plain { x, y } positions (x = slot center,
  * y = floor line). Use slotRow() for an evenly spaced row, or write positions by hand.
- * `plants` gives the starting growth stage per slot (null = empty slot);
- * the current values are a showcase until growth rules arrive.
+ * `plants` gives the starting plant per slot: a stage name, a Plant options object
+ * ({ stage, progress, hydration, light }), or null for an empty slot.
+ * The current values are a showcase of every stage until growth rules arrive.
  */
 import { FLOOR_Y, CEILING_Y, PLAY_AREA } from './config.js';
 import { Player } from './player.js';
-import { PlantPot, POT_WIDTH, POT_HEIGHT } from './plant.js';
+import { Plant, PLANT_STAGES } from './plant.js';
+import { PlantPot, POT_WIDTH, POT_HEIGHT } from './pot.js';
 import { WaterTank, Lamp } from './equipment.js';
+
+const { SEED, SPROUT, GROWING, MATURE, WILTED } = PLANT_STAGES;
 
 export const SLOT_COUNT_RANGE = Object.freeze({ min: 4, max: 6 });
 const LAMP_BEAM_MARGIN = 50; // beam reaches this far past the outer slots
@@ -24,7 +28,7 @@ export function slotRow({ count, centerX, spacing, y = FLOOR_Y }) {
 export const LEVEL_LAYOUTS = Object.freeze({
   1: {
     slots: slotRow({ count: 4, centerX: 590, spacing: 110 }),
-    plants: [0, 1, 2, 3],
+    plants: [SEED, SPROUT, GROWING, MATURE],
     tank: { x: 50 },
     player: { x: 180 },
     lamp: { y: 150 },
@@ -34,7 +38,7 @@ export const LEVEL_LAYOUTS = Object.freeze({
   },
   2: {
     slots: slotRow({ count: 6, centerX: 590, spacing: 92 }),
-    plants: [0, 1, 2, 3, null, 1],
+    plants: [SEED, SPROUT, { stage: GROWING, hydration: 10 }, MATURE, null, { stage: WILTED, progress: 100 }],
     tank: { x: 50 },
     player: { x: 180 },
     lamp: { y: 150 },
@@ -57,8 +61,10 @@ export function buildScene(level) {
   validateSlots(level, layout.slots);
 
   const slots = layout.slots.map((pos, index) => {
-    const stage = layout.plants[index] ?? null;
-    const pot = stage === null ? null : new PlantPot(pos.x - POT_WIDTH / 2, pos.y - POT_HEIGHT, { stage });
+    const plantConfig = layout.plants[index] ?? null;
+    const pot = plantConfig === null
+      ? null
+      : new PlantPot(pos.x - POT_WIDTH / 2, pos.y - POT_HEIGHT, { plant: createPlant(plantConfig) });
     if (pot) pot.slotIndex = index;
     return { index, x: pos.x, y: pos.y, pot };
   });
@@ -85,6 +91,11 @@ export function buildScene(level) {
     tank,
     lamp,
   };
+}
+
+/** A stage name ('SEED') or a full options object ({ stage, hydration, … }). */
+function createPlant(config) {
+  return new Plant(typeof config === 'string' ? { stage: config } : config);
 }
 
 /** Catch layout mistakes early: wrong count, overlapping pots, slots outside the room. */

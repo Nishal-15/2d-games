@@ -3,7 +3,8 @@
  * Owns the canvas, runs the loop, polls input once per frame and
  * routes update/render by GameState.current.
  */
-import { WIDTH, HEIGHT, RESOURCE_RULES } from './config.js';
+import { WIDTH, HEIGHT, RESOURCE_RULES, PLANT_RULES } from './config.js';
+import { STAT_MAX } from './plant.js';
 import { createLoop } from './loop.js';
 import * as input from './input.js';
 import { STATES, GameState, setState, resetRun, loadLevel, isFinalLevel, getDrawList, getObstacles } from './state.js';
@@ -151,10 +152,19 @@ function pourOn(pot) {
     recordAction('Nothing in reach');
     return;
   }
+  const slot = pot.slotIndex + 1;
+  const plant = pot.plant;
+  if (plant.hydration >= STAT_MAX) {
+    recordAction(`Slot ${slot} is already fully watered`); // don't waste water
+    return;
+  }
   const cost = RESOURCE_RULES.canister.pourCost;
-  recordAction(useCanister(cost)
-    ? `Watered slot ${pot.slotIndex + 1} (−${cost} water)`
-    : 'Canister empty: fill it at the dispenser');
+  if (!useCanister(cost)) {
+    recordAction('Canister empty: fill it at the dispenser');
+    return;
+  }
+  plant.addWater(PLANT_RULES.hydrationPerPour);
+  recordAction(`Watered slot ${slot}: hydration ${Math.round(plant.hydration)}% (−${cost} water)`);
 }
 
 function toggleLamp(lamp) {

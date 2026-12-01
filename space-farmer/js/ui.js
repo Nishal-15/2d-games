@@ -99,6 +99,7 @@ export function drawPlaying(ctx, state, inputView, sprites) {
   drawSlots(ctx, state.entities?.slots ?? []);
   for (const sprite of sprites) sprite.draw(ctx);
   drawCarriedWaterMeter(ctx, state);
+  if (!state.nearTank) drawPlantCard(ctx, state.nearbyPot);
   drawInteractionPrompt(ctx, state);
   drawResourceMeters(ctx, state.resources);
 
@@ -143,6 +144,59 @@ function drawInteractionPrompt(ctx, state) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('E', x, y + 1);
+}
+
+// ---------- Plant status card (above the pot in reach) ----------
+const CARD = { w: 116, h: 60, gapAbovePot: 40 };
+const STAGE_COLORS = {
+  SEED: '#c9a26b',
+  SPROUT: '#a6ff9d',
+  GROWING: '#5dffa0',
+  MATURE: '#7dfcff',
+  WILTED: '#ff6b6b',
+};
+
+/** Stage name plus hydration, light exposure and growth progress bars. */
+function drawPlantCard(ctx, pot) {
+  const plant = pot?.plant;
+  if (!plant) return;
+
+  const x = Math.round(Math.min(Math.max(pot.centerX - CARD.w / 2, 40), WIDTH - 40 - CARD.w));
+  const y = Math.round(pot.y - CARD.gapAbovePot - CARD.h);
+
+  ctx.fillStyle = 'rgba(10, 12, 31, 0.85)';
+  ctx.strokeStyle = '#2c3370';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(x, y, CARD.w, CARD.h, 6);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.textBaseline = 'middle';
+  ctx.font = `bold 11px ${MONO}`;
+  ctx.textAlign = 'left';
+  ctx.fillStyle = STAGE_COLORS[plant.stage];
+  ctx.fillText(plant.stage, x + 8, y + 11);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = COLORS.hint;
+  ctx.fillText(`slot ${pot.slotIndex + 1}`, x + CARD.w - 8, y + 11);
+
+  const rows = [
+    ['WATER', plant.hydration, METER_COLORS.water],
+    ['LIGHT', plant.light, METER_COLORS.light],
+    ['GROW', plant.progress, COLORS.good],
+  ];
+  rows.forEach(([label, value, color], i) => {
+    const rowY = y + 25 + i * 12;
+    ctx.textAlign = 'left';
+    ctx.font = `9px ${MONO}`;
+    ctx.fillStyle = COLORS.subtle;
+    ctx.fillText(label, x + 8, rowY);
+    ctx.fillStyle = METER_COLORS.track;
+    ctx.fillRect(x + 44, rowY - 3, 64, 6);
+    ctx.fillStyle = label === 'WATER' && value <= 20 ? METER_COLORS.low : color;
+    ctx.fillRect(x + 44, rowY - 3, 64 * (value / 100), 6);
+  });
 }
 
 // ---------- Carried-water meter (follows the player) ----------
@@ -380,7 +434,7 @@ export function drawDebugPanel(ctx, state, fps, inputView) {
     `light  ${state.resources.light.amount.toFixed(1)} / ${state.resources.light.max}`,
     `move   ${move.x.toFixed(2)}, ${move.y.toFixed(2)}`,
     ...playerDebugRows(state.entities?.player),
-    `near   ${state.nearbyPot ? `slot ${state.nearbyPot.slotIndex + 1}` : '-'}`,
+    `near   ${describePotForDebug(state.nearbyPot)}`,
     `mouse  ${Math.round(pointer.x)}, ${Math.round(pointer.y)}${pointer.down ? ' [down]' : ''}`,
     `keys   ${heldCodes.join(' ') || '-'}`,
   ];
@@ -396,6 +450,12 @@ export function drawDebugPanel(ctx, state, fps, inputView) {
     ctx.fillStyle = i === 0 ? fpsColor(fps) : COLORS.text;
     ctx.fillText(row, 16, 20 + i * lineHeight);
   });
+}
+
+function describePotForDebug(pot) {
+  if (!pot) return '-';
+  const p = pot.plant;
+  return `slot ${pot.slotIndex + 1} ${p.stage} h${Math.round(p.hydration)} l${Math.round(p.light)} g${Math.round(p.progress)}`;
 }
 
 function playerDebugRows(player) {

@@ -23,6 +23,11 @@ export const MAX_DT = 0.1;    // seconds; clamps huge jumps (tab switch, breakpo
 // ---------- Interaction ----------
 export const INTERACTION_RADIUS = 36; // px from player hitbox center to a pot's bounds
 
+// ---------- Plants ----------
+export const PLANT_RULES = Object.freeze({
+  hydrationPerPour: 25, // plant hydration gained from one pour (costs canister.pourCost water)
+});
+
 // ---------- Levels ----------
 export const TOTAL_LEVELS = 2;
 
