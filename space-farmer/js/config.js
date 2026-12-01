@@ -4,6 +4,7 @@
  */
 export const WIDTH = 960;
 export const HEIGHT = 540;
+export const FLOOR_Y = 440; // floor line; sprites stand on it
 
 // ---------- Loop ----------
 export const FPS_CAP = 60;    // maximum frames processed per second
@@ -19,12 +20,20 @@ export const LEVEL_START = Object.freeze({
   light: 100,
 });
 
-// ---------- Key bindings (KeyboardEvent.code values) ----------
-export const KEYS = {
-  confirm: ['Enter', 'Space'],
+// ---------- Input actions → KeyboardEvent.code values ----------
+// Game code asks about actions ("interact"), never raw keys, so rebinding happens here only.
+export const ACTIONS = Object.freeze({
+  moveUp: ['KeyW', 'ArrowUp'],
+  moveDown: ['KeyS', 'ArrowDown'],
+  moveLeft: ['KeyA', 'ArrowLeft'],
+  moveRight: ['KeyD', 'ArrowRight'],
+  interact: ['KeyE'],
+  useTool: ['Space'],
+  restart: ['KeyR'],
   pause: ['KeyP', 'Escape'],
+  confirm: ['Enter'],
   toggleDebug: ['KeyF'],
   // Temporary debug shortcuts until real win/lose rules exist.
   debugCompleteLevel: ['Digit1'],
   debugLose: ['Digit2'],
-};
+});

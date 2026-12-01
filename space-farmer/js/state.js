@@ -3,6 +3,7 @@
  * Every module reads and writes game data here; nothing keeps its own copy.
  */
 import { TOTAL_LEVELS, LEVEL_START } from './config.js';
+import { buildScene } from './levels.js';
 
 // ---------- States ----------
 export const STATES = Object.freeze({
@@ -19,11 +20,12 @@ export const STATES = Object.freeze({
 const TRANSITIONS = Object.freeze({
   [STATES.MENU]: [STATES.TUTORIAL_INTRO],
   [STATES.TUTORIAL_INTRO]: [STATES.PLAYING, STATES.MENU],
-  [STATES.PLAYING]: [STATES.PAUSED, STATES.LEVEL_COMPLETE, STATES.WIN, STATES.LOSE],
+  // PLAYING -> PLAYING re-enters the state (restart level).
+  [STATES.PLAYING]: [STATES.PLAYING, STATES.PAUSED, STATES.LEVEL_COMPLETE, STATES.WIN, STATES.LOSE],
   [STATES.PAUSED]: [STATES.PLAYING, STATES.MENU],
   [STATES.LEVEL_COMPLETE]: [STATES.PLAYING, STATES.MENU],
-  [STATES.WIN]: [STATES.MENU],
-  [STATES.LOSE]: [STATES.MENU],
+  [STATES.WIN]: [STATES.MENU, STATES.TUTORIAL_INTRO],
+  [STATES.LOSE]: [STATES.MENU, STATES.PLAYING],
 });
 
 // ---------- The one state object ----------
@@ -39,8 +41,16 @@ export const GameState = {
   water: 0,       // remaining water units
   light: 0,       // remaining light units
 
+  entities: null, // { farmer, pots, tank, lamp } — built per level by levels.js
+
   debug: {
     show: false,  // FPS + state inspector overlay
+  },
+
+  // Visual feedback for input until real gameplay consumes it.
+  feedback: {
+    lastAction: null, // { label, at } — at = animTime when it happened
+    click: null,      // { x, y, at }
   },
 };
 
@@ -72,6 +82,16 @@ export function loadLevel(level) {
   GameState.timer = LEVEL_START.timer;
   GameState.water = LEVEL_START.water;
   GameState.light = LEVEL_START.light;
+  GameState.entities = buildScene(level);
+  GameState.feedback.lastAction = null;
+  GameState.feedback.click = null;
+}
+
+/** All world sprites in back-to-front draw order (lamp last so its light overlays the plants). */
+export function getDrawList(state = GameState) {
+  const entities = state.entities;
+  if (!entities) return [];
+  return [entities.tank, ...entities.pots, entities.farmer, entities.lamp];
 }
 
 export function isFinalLevel() {

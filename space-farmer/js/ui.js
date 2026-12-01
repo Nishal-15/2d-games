@@ -2,7 +2,7 @@
  * ui.js — all drawing of screens, overlays and debug info.
  * Pure drawing: reads GameState, never changes it.
  */
-import { WIDTH, HEIGHT, TOTAL_LEVELS } from './config.js';
+import { WIDTH, HEIGHT, FLOOR_Y, TOTAL_LEVELS } from './config.js';
 
 const FONT = 'system-ui, sans-serif';
 const MONO = 'ui-monospace, Consolas, monospace';
@@ -76,8 +76,8 @@ export function drawMenu(ctx, state) {
     title: 'Space Farmer',
     titleColor: COLORS.title,
     glow: COLORS.glow,
-    lines: ['Grow plants under limited light and water', '', 'Press Enter to start'],
-    footer: 'Enter: start   ·   F: debug',
+    lines: ['Grow plants under limited light and water', '', 'Press Enter or click to start'],
+    footer: 'Enter / Space / Click: start   ·   F: debug',
   });
 }
 
@@ -87,23 +87,104 @@ export function drawTutorialIntro(ctx, state) {
     titleColor: COLORS.title,
     glow: COLORS.glow,
     lines: ['Your greenhouse pod has limited water and light.', 'Learn to share them so every plant matures.'],
-    footer: 'Enter: begin',
+    footer: 'Enter / Space / Click: begin',
   });
 }
 
-/** Placeholder play screen until gameplay arrives. */
-export function drawPlaying(ctx, state) {
+/** Play screen: greenhouse backdrop + world sprites (sprite showcase until gameplay arrives). */
+export function drawPlaying(ctx, state, inputView, sprites) {
   drawStarfield(ctx, state.animTime);
-  centeredText(ctx, `Level ${state.level} of ${TOTAL_LEVELS}`, HEIGHT / 2 - 20, { size: 32, bold: true });
-  centeredText(ctx, 'Gameplay coming in a later phase', HEIGHT / 2 + 20, { color: COLORS.subtle });
-  hint(ctx, 'P / Esc: pause   ·   F: debug   ·   1: complete level   ·   2: lose');
+  drawGreenhouse(ctx);
+
+  for (const sprite of sprites) sprite.draw(ctx);
+  drawStageLabels(ctx, state.entities?.pots ?? []);
+
+  centeredText(ctx, `Level ${state.level} of ${TOTAL_LEVELS}`, 36, { size: 24, bold: true });
+  drawLastAction(ctx, state);
+  drawClickRipple(ctx, state);
+  drawCursor(ctx, inputView.pointer);
+
+  hint(ctx, 'E interact · Space tool · Click · R restart · P pause · F debug + hitboxes · 1 win · 2 lose');
+}
+
+// ---------- World backdrop ----------
+const DOME = { stroke: 'rgba(120, 160, 255, 0.22)', floor: '#161a36', floorEdge: '#2c3370' };
+
+/** Glass dome outline and floor. */
+function drawGreenhouse(ctx) {
+  const radiusX = 440;
+  const radiusY = 380;
+
+  ctx.strokeStyle = DOME.stroke;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.ellipse(WIDTH / 2, FLOOR_Y, radiusX, radiusY, 0, Math.PI, Math.PI * 2);
+  ctx.stroke();
+
+  // Vertical glass ribs, clipped to the dome curve.
+  for (let i = 1; i < 8; i++) {
+    const x = WIDTH / 2 - radiusX + (i * radiusX * 2) / 8;
+    const dx = (x - WIDTH / 2) / radiusX;
+    const ribTop = FLOOR_Y - radiusY * Math.sqrt(1 - dx * dx);
+    ctx.beginPath();
+    ctx.moveTo(x, FLOOR_Y);
+    ctx.lineTo(x, ribTop);
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = DOME.floor;
+  ctx.fillRect(0, FLOOR_Y, WIDTH, HEIGHT - FLOOR_Y);
+  ctx.fillStyle = DOME.floorEdge;
+  ctx.fillRect(0, FLOOR_Y, WIDTH, 2);
+}
+
+function drawStageLabels(ctx, pots) {
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.font = `12px ${FONT}`;
+  ctx.fillStyle = COLORS.hint;
+  for (const pot of pots) ctx.fillText(`stage ${pot.stage}`, pot.centerX, FLOOR_Y + 8);
+}
+
+function drawLastAction(ctx, state) {
+  const last = state.feedback.lastAction;
+  if (!last) return;
+  const age = state.animTime - last.at;
+  ctx.globalAlpha = Math.max(0.35, 1 - age); // bright when fresh, then settles
+  centeredText(ctx, `Last action: ${last.label}`, 66, { size: 16, color: COLORS.warn });
+  ctx.globalAlpha = 1;
+}
+
+const RIPPLE_DURATION = 0.6; // seconds
+
+function drawClickRipple(ctx, state) {
+  const click = state.feedback.click;
+  if (!click) return;
+  const progress = (state.animTime - click.at) / RIPPLE_DURATION;
+  if (progress >= 1) return;
+
+  ctx.strokeStyle = COLORS.glow;
+  ctx.globalAlpha = 1 - progress;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(click.x, click.y, 6 + progress * 30, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+}
+
+function drawCursor(ctx, pointer) {
+  if (!pointer.over) return;
+  ctx.fillStyle = pointer.down ? COLORS.good : COLORS.text;
+  ctx.beginPath();
+  ctx.arc(pointer.x, pointer.y, 3, 0, Math.PI * 2);
+  ctx.fill();
 }
 
 export function drawPauseOverlay(ctx) {
   ctx.fillStyle = 'rgba(5, 6, 15, 0.7)';
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
   centeredText(ctx, 'PAUSED', HEIGHT / 2 - 12, { size: 44, bold: true });
-  centeredText(ctx, 'Press P or Esc to resume', HEIGHT / 2 + 30, { size: 16, color: COLORS.subtle });
+  centeredText(ctx, 'P / Esc: resume   ·   R: restart level', HEIGHT / 2 + 30, { size: 16, color: COLORS.subtle });
 }
 
 export function drawLevelComplete(ctx, state) {
@@ -112,7 +193,7 @@ export function drawLevelComplete(ctx, state) {
     titleColor: COLORS.good,
     glow: COLORS.good,
     lines: [`Score: ${state.score}`],
-    footer: 'Enter: next level',
+    footer: 'Enter / Click: next level',
   });
 }
 
@@ -122,7 +203,7 @@ export function drawWin(ctx, state) {
     titleColor: COLORS.good,
     glow: COLORS.good,
     lines: [`Final score: ${state.score}`],
-    footer: 'Enter: main menu',
+    footer: 'Enter / Click: main menu   ·   R: play again',
   });
 }
 
@@ -132,13 +213,27 @@ export function drawLose(ctx, state) {
     titleColor: COLORS.bad,
     glow: COLORS.bad,
     lines: [`Level ${state.level}   ·   Score: ${state.score}`],
-    footer: 'Enter: main menu',
+    footer: 'Enter / Click: main menu   ·   R: retry level',
   });
 }
 
 // ---------- Debug ----------
-/** FPS + live GameState inspector, top-left. */
-export function drawDebugPanel(ctx, state, fps) {
+/** Outline every sprite's collision box (getBounds). */
+export function drawSpriteBounds(ctx, sprites) {
+  ctx.save();
+  ctx.strokeStyle = '#ff4fd8';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([4, 3]);
+  for (const sprite of sprites) {
+    const b = sprite.getBounds();
+    ctx.strokeRect(b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1);
+  }
+  ctx.restore();
+}
+
+/** FPS + live GameState and input inspector, top-left. */
+export function drawDebugPanel(ctx, state, fps, inputView) {
+  const { move, heldCodes, pointer } = inputView;
   const rows = [
     `FPS    ${fps}`,
     `state  ${state.current}`,
@@ -147,11 +242,14 @@ export function drawDebugPanel(ctx, state, fps) {
     `timer  ${state.timer.toFixed(1)}`,
     `water  ${state.water}`,
     `light  ${state.light}`,
+    `move   ${move.x.toFixed(2)}, ${move.y.toFixed(2)}`,
+    `mouse  ${Math.round(pointer.x)}, ${Math.round(pointer.y)}${pointer.down ? ' [down]' : ''}`,
+    `keys   ${heldCodes.join(' ') || '-'}`,
   ];
   const lineHeight = 18;
 
   ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
-  ctx.fillRect(8, 8, 210, rows.length * lineHeight + 12);
+  ctx.fillRect(8, 8, 260, rows.length * lineHeight + 12);
 
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
