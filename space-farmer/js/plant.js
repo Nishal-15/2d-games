@@ -3,14 +3,14 @@
  * plus distinct procedural art for every stage.
  *
  * Life cycle:  SEED → SPROUT → GROWING → MATURE        (driven by `progress`, 0-100)
- *              any stage can become WILTED            (a flag on top of the growth stage)
+ *              any stage can become WILTED (dead)     (a flag on top of the growth stage)
  *
  * The stage is derived from `progress` (see STAGE_PROGRESS), so there is one number
  * to change and the stage can never disagree with it. A wilted plant keeps its
  * progress, so it draws as a wilted version of whatever size it had reached.
  *
  * This class only stores and draws. The rules that change hydration, light and
- * progress over time live in the growth system.
+ * progress over time live in growth.js.
  */
 
 export const PLANT_STAGES = Object.freeze({
@@ -63,6 +63,11 @@ export class Plant {
     this.hydration = clampStat(hydration);
     this.light = clampStat(light);
     this.time = Math.random() * 10; // drives sparkle / idle motion; random so plants differ
+
+    // Written by growth.js each frame (kept here so UI can read them).
+    this.dryTime = 0;       // seconds spent at 0 hydration
+    this.growthRate = 0;    // current progress per second
+    this.condition = null;  // a growth.js CONDITIONS value
   }
 
   // ---------- Stage ----------
@@ -109,12 +114,9 @@ export class Plant {
     return this.growthStage !== before;
   }
 
+  /** Wilting is death: permanent, and the plant stops growing. */
   wilt() {
     this.wilted = true;
-  }
-
-  revive() {
-    this.wilted = false;
   }
 
   update(dt) {

@@ -5,6 +5,7 @@
 import { WIDTH, HEIGHT, TOTAL_LEVELS, PLAY_AREA, INTERACTION_RADIUS } from './config.js';
 import { drawStation, drawSlots } from './station.js';
 import { rectsOverlap, boundsCenter } from './collision.js';
+import { CONDITIONS, wiltCountdown } from './growth.js';
 
 const FONT = 'system-ui, sans-serif';
 const MONO = 'ui-monospace, Consolas, monospace';
@@ -98,6 +99,7 @@ export function drawPlaying(ctx, state, inputView, sprites) {
   drawStation(ctx, state.animTime);
   drawSlots(ctx, state.entities?.slots ?? []);
   for (const sprite of sprites) sprite.draw(ctx);
+  drawPlantStatusDots(ctx, state.entities?.pots ?? [], state.animTime);
   drawCarriedWaterMeter(ctx, state);
   if (!state.nearTank) drawPlantCard(ctx, state.nearbyPot);
   drawInteractionPrompt(ctx, state);
@@ -146,8 +148,39 @@ function drawInteractionPrompt(ctx, state) {
   ctx.fillText('E', x, y + 1);
 }
 
-// ---------- Plant status card (above the pot in reach) ----------
-const CARD = { w: 116, h: 60, gapAbovePot: 40 };
+// ---------- Plant status (dots on every pot + card above the pot in reach) ----------
+const CONDITION_INFO = {
+  [CONDITIONS.GROWING]: { text: 'Growing', severity: 'good' },
+  [CONDITIONS.LOW_LIGHT]: { text: 'Slow: low light', severity: 'warn' },
+  [CONDITIONS.OVERWATERED]: { text: 'Slow: too wet', severity: 'warn' },
+  [CONDITIONS.THIRSTY]: { text: 'Stalled: needs water', severity: 'bad' },
+  [CONDITIONS.DARK]: { text: 'Stalled: needs light', severity: 'bad' },
+  [CONDITIONS.DRYING]: { text: 'Drying out!', severity: 'bad' },
+  [CONDITIONS.MATURE]: { text: 'Ready to harvest', severity: 'done' },
+  [CONDITIONS.DEAD]: { text: 'Dead', severity: 'dead' },
+};
+const SEVERITY_COLORS = { good: '#5dffa0', warn: '#ffd35d', bad: '#ff6b6b', done: '#7dfcff', dead: '#6b6f8f' };
+
+/** Small status light above each pot so the player can watch all plants at once. */
+function drawPlantStatusDots(ctx, pots, time) {
+  for (const pot of pots) {
+    const info = CONDITION_INFO[pot.plant?.condition];
+    if (!info) continue;
+    const urgent = pot.plant.condition === CONDITIONS.DRYING;
+    if (urgent && Math.sin(time * 12) < 0) continue; // blink while drying out
+
+    ctx.save();
+    ctx.fillStyle = SEVERITY_COLORS[info.severity];
+    ctx.shadowColor = ctx.fillStyle;
+    ctx.shadowBlur = info.severity === 'dead' ? 0 : 6;
+    ctx.beginPath();
+    ctx.arc(pot.x + pot.w - 4, pot.y + pot.h - 34, 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+const CARD = { w: 128, h: 74, gapAbovePot: 40 };
 const STAGE_COLORS = {
   SEED: '#c9a26b',
   SPROUT: '#a6ff9d',
@@ -193,10 +226,20 @@ function drawPlantCard(ctx, pot) {
     ctx.fillStyle = COLORS.subtle;
     ctx.fillText(label, x + 8, rowY);
     ctx.fillStyle = METER_COLORS.track;
-    ctx.fillRect(x + 44, rowY - 3, 64, 6);
+    ctx.fillRect(x + 44, rowY - 3, 76, 6);
     ctx.fillStyle = label === 'WATER' && value <= 20 ? METER_COLORS.low : color;
-    ctx.fillRect(x + 44, rowY - 3, 64 * (value / 100), 6);
+    ctx.fillRect(x + 44, rowY - 3, 76 * (value / 100), 6);
   });
+
+  const info = CONDITION_INFO[plant.condition];
+  if (info) {
+    const countdown = wiltCountdown(plant);
+    const text = countdown === null ? info.text : `${info.text} ${countdown.toFixed(1)}s`;
+    ctx.textAlign = 'left';
+    ctx.font = `bold 9px ${MONO}`;
+    ctx.fillStyle = SEVERITY_COLORS[info.severity];
+    ctx.fillText(text, x + 8, y + CARD.h - 10);
+  }
 }
 
 // ---------- Carried-water meter (follows the player) ----------

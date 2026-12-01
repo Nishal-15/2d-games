@@ -12,26 +12,11 @@
  */
 import { Sprite } from './sprite.js';
 import { Animation } from './animation.js';
-import { PLAY_AREA, FLOOR_Y } from './config.js';
+import { PLAY_AREA, FLOOR_Y, CONFIG } from './config.js';
 import { moveAndCollide } from './collision.js';
 
-// ---------- Tuning (pixels, seconds) ----------
-export const PLAYER_TUNING = Object.freeze({
-  maxSpeed: 170,     // horizontal top speed
-  groundAccel: 900,
-  airAccel: 420,     // less control while floating
-  groundDrag: 7,     // exponential slow-down with no input: quick stop on the floor…
-  airDrag: 0.9,      // …long drift in the air
-  gravity: 240,      // low gravity
-  thrust: 600,       // upward push while W is held (net ≈ gravity - thrust)
-  diveAccel: 320,    // extra downward push while S is held in the air
-  verticalDrag: 0.6,
-  maxRise: 150,
-  maxFall: 260,
-  wallBounce: 0.25,  // fraction of speed kept (reversed) when hitting a side wall in the air
-  walkThreshold: 15, // below this speed on the floor the farmer counts as standing still
-  maxTilt: 0.14,     // radians of lean while drifting
-});
+// Movement tuning lives in config.js (CONFIG.player).
+const PLAYER_TUNING = CONFIG.player;
 
 /** No buttons held. */
 export const IDLE_CONTROLS = Object.freeze({ moveX: 0, up: false, down: false });

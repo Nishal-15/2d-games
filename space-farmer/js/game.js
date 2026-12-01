@@ -9,6 +9,7 @@ import { createLoop } from './loop.js';
 import * as input from './input.js';
 import { STATES, GameState, setState, resetRun, loadLevel, isFinalLevel, getDrawList, getObstacles } from './state.js';
 import { findNearestPot, playerNearSprite } from './collision.js';
+import { updateGrowth } from './growth.js';
 import {
   useCanister, canUseLight, fillCanister, isCanisterFull, isSupplyEmpty, updateResources, fillRatio,
 } from './resources.js';
@@ -74,6 +75,7 @@ function updatePlaying(dt) {
   applyResourceRules(dt, lamp);
   handleResourceActions(dt, lamp);
   syncResourceVisuals(player, tank);
+  announceGrowthEvents(updateGrowth(dt, pots, lamp));
 
   if (input.pointer.pressed) {
     GameState.feedback.click = { x: input.pointer.x, y: input.pointer.y, at: GameState.animTime };
@@ -82,6 +84,20 @@ function updatePlaying(dt) {
 
   if (input.wasPressed('debugCompleteLevel')) completeLevel();
   else if (input.wasPressed('debugLose')) loseLevel();
+}
+
+// ---------- Growth ----------
+const STAGE_MESSAGES = {
+  SPROUT: 'sprouted',
+  GROWING: 'is growing',
+  MATURE: 'is mature!',
+};
+
+function announceGrowthEvents(events) {
+  for (const { pot, type, stage } of events) {
+    const slot = `Slot ${pot.slotIndex + 1}`;
+    recordAction(type === 'wilted' ? `${slot} wilted and died` : `${slot} ${STAGE_MESSAGES[stage]}`);
+  }
 }
 
 // ---------- Resources ----------
@@ -154,6 +170,10 @@ function pourOn(pot) {
   }
   const slot = pot.slotIndex + 1;
   const plant = pot.plant;
+  if (plant.wilted) {
+    recordAction(`Slot ${slot} has died: water can't save it`);
+    return;
+  }
   if (plant.hydration >= STAT_MAX) {
     recordAction(`Slot ${slot} is already fully watered`); // don't waste water
     return;

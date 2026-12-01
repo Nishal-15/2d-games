@@ -23,9 +23,52 @@ export const MAX_DT = 0.1;    // seconds; clamps huge jumps (tab switch, breakpo
 // ---------- Interaction ----------
 export const INTERACTION_RADIUS = 36; // px from player hitbox center to a pot's bounds
 
+// ---------- Player movement (pixels, seconds) ----------
+export const PLAYER_TUNING = Object.freeze({
+  maxSpeed: 170,     // horizontal top speed
+  groundAccel: 900,
+  airAccel: 420,     // less control while floating
+  groundDrag: 7,     // exponential slow-down with no input: quick stop on the floor…
+  airDrag: 0.9,      // …long drift in the air
+  gravity: 240,      // low gravity
+  thrust: 600,       // upward push while W is held (net ≈ gravity - thrust)
+  diveAccel: 320,    // extra downward push while S is held in the air
+  verticalDrag: 0.6,
+  maxRise: 150,
+  maxFall: 260,
+  wallBounce: 0.25,  // fraction of speed kept (reversed) when hitting a side wall in the air
+  walkThreshold: 15, // below this speed on the floor the farmer counts as standing still
+  maxTilt: 0.14,     // radians of lean while drifting
+});
+
 // ---------- Plants ----------
 export const PLANT_RULES = Object.freeze({
   hydrationPerPour: 25, // plant hydration gained from one pour (costs canister.pourCost water)
+});
+
+// ---------- Growth rules (all stats 0-100, rates per second) ----------
+export const GROWTH_RULES = Object.freeze({
+  // A plant grows only while BOTH are above these thresholds.
+  minHydration: 20,
+  minLight: 30,
+
+  baseRate: 2.5,          // progress/s in ideal conditions (100 progress = seed → mature in 40s)
+
+  // Too much water slows growth.
+  overwaterThreshold: 85, // hydration above this…
+  overwaterFactor: 0.4,   // …multiplies the growth rate by this
+
+  // Too little light slows growth: the rate ramps from lowLightFactor at minLight
+  // up to full speed at optimalLight.
+  optimalLight: 70,
+  lowLightFactor: 0.4,
+
+  hydrationDecay: 2,      // hydration lost per second (evaporation)
+  lightGain: 15,          // light exposure gained per second while under a lit lamp beam
+  lightDecay: 8,          // light exposure lost per second otherwise
+
+  wiltAfter: 5,           // N: seconds at 0 hydration before the plant wilts and dies
+  matureIsStable: true,   // mature plants stop using water/light (ready to harvest)
 });
 
 // ---------- Levels ----------
@@ -58,6 +101,21 @@ export const RESOURCE_RULES = Object.freeze({
     regenDelay: 1.5,  // …once it has been off this many seconds
     minToSwitchOn: 5, // battery needed to turn the lamp back on
   },
+});
+
+/**
+ * Every gameplay tuning value in one place. The named exports above are the same
+ * objects, so CONFIG.growth === GROWTH_RULES — tweak a value once and every
+ * system sees it.
+ */
+export const CONFIG = Object.freeze({
+  player: PLAYER_TUNING,
+  growth: GROWTH_RULES,
+  plant: PLANT_RULES,
+  resources: RESOURCE_RULES,
+  interactionRadius: INTERACTION_RADIUS,
+  levelStart: LEVEL_START,
+  fpsCap: FPS_CAP,
 });
 
 // ---------- Input actions → KeyboardEvent.code values ----------
