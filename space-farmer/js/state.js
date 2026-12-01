@@ -41,7 +41,7 @@ export const GameState = {
   water: 0,       // remaining water units
   light: 0,       // remaining light units
 
-  entities: null, // { farmer, pots, tank, lamp } — built per level by levels.js
+  entities: null, // { slots, pots, farmer, tank, lamp } — built per level by levels.js
 
   debug: {
     show: false,  // FPS + state inspector overlay

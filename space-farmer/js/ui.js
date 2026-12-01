@@ -2,7 +2,8 @@
  * ui.js — all drawing of screens, overlays and debug info.
  * Pure drawing: reads GameState, never changes it.
  */
-import { WIDTH, HEIGHT, FLOOR_Y, TOTAL_LEVELS } from './config.js';
+import { WIDTH, HEIGHT, TOTAL_LEVELS } from './config.js';
+import { drawStation, drawSlots } from './station.js';
 
 const FONT = 'system-ui, sans-serif';
 const MONO = 'ui-monospace, Consolas, monospace';
@@ -91,15 +92,13 @@ export function drawTutorialIntro(ctx, state) {
   });
 }
 
-/** Play screen: greenhouse backdrop + world sprites (sprite showcase until gameplay arrives). */
+/** Play screen: station backdrop, slot pads, then world sprites. */
 export function drawPlaying(ctx, state, inputView, sprites) {
-  drawStarfield(ctx, state.animTime);
-  drawGreenhouse(ctx);
-
+  drawStation(ctx, state.animTime);
+  drawSlots(ctx, state.entities?.slots ?? []);
   for (const sprite of sprites) sprite.draw(ctx);
-  drawStageLabels(ctx, state.entities?.pots ?? []);
 
-  centeredText(ctx, `Level ${state.level} of ${TOTAL_LEVELS}`, 36, { size: 24, bold: true });
+  centeredText(ctx, `Level ${state.level} of ${TOTAL_LEVELS}`, 19, { size: 16, bold: true, color: COLORS.subtle });
   drawLastAction(ctx, state);
   drawClickRipple(ctx, state);
   drawCursor(ctx, inputView.pointer);
@@ -107,51 +106,12 @@ export function drawPlaying(ctx, state, inputView, sprites) {
   hint(ctx, 'E interact · Space tool · Click · R restart · P pause · F debug + hitboxes · 1 win · 2 lose');
 }
 
-// ---------- World backdrop ----------
-const DOME = { stroke: 'rgba(120, 160, 255, 0.22)', floor: '#161a36', floorEdge: '#2c3370' };
-
-/** Glass dome outline and floor. */
-function drawGreenhouse(ctx) {
-  const radiusX = 440;
-  const radiusY = 380;
-
-  ctx.strokeStyle = DOME.stroke;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.ellipse(WIDTH / 2, FLOOR_Y, radiusX, radiusY, 0, Math.PI, Math.PI * 2);
-  ctx.stroke();
-
-  // Vertical glass ribs, clipped to the dome curve.
-  for (let i = 1; i < 8; i++) {
-    const x = WIDTH / 2 - radiusX + (i * radiusX * 2) / 8;
-    const dx = (x - WIDTH / 2) / radiusX;
-    const ribTop = FLOOR_Y - radiusY * Math.sqrt(1 - dx * dx);
-    ctx.beginPath();
-    ctx.moveTo(x, FLOOR_Y);
-    ctx.lineTo(x, ribTop);
-    ctx.stroke();
-  }
-
-  ctx.fillStyle = DOME.floor;
-  ctx.fillRect(0, FLOOR_Y, WIDTH, HEIGHT - FLOOR_Y);
-  ctx.fillStyle = DOME.floorEdge;
-  ctx.fillRect(0, FLOOR_Y, WIDTH, 2);
-}
-
-function drawStageLabels(ctx, pots) {
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'top';
-  ctx.font = `12px ${FONT}`;
-  ctx.fillStyle = COLORS.hint;
-  for (const pot of pots) ctx.fillText(`stage ${pot.stage}`, pot.centerX, FLOOR_Y + 8);
-}
-
 function drawLastAction(ctx, state) {
   const last = state.feedback.lastAction;
   if (!last) return;
   const age = state.animTime - last.at;
   ctx.globalAlpha = Math.max(0.35, 1 - age); // bright when fresh, then settles
-  centeredText(ctx, `Last action: ${last.label}`, 66, { size: 16, color: COLORS.warn });
+  centeredText(ctx, `Last action: ${last.label}`, HEIGHT - 54, { size: 15, color: COLORS.warn });
   ctx.globalAlpha = 1;
 }
 
