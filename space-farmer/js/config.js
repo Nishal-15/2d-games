@@ -44,6 +44,8 @@ export const PLAYER_TUNING = Object.freeze({
 // ---------- Plants ----------
 export const PLANT_RULES = Object.freeze({
   hydrationPerPour: 25, // plant hydration gained from one pour (costs canister.pourCost water)
+  pourDuration: 0.4,    // seconds the pour animation takes; no new pour until it ends
+  dropletCount: 10,     // droplets per pour (visual only)
 });
 
 // ---------- Growth rules (all stats 0-100, rates per second) ----------

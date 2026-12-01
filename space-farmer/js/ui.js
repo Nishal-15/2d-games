@@ -2,7 +2,8 @@
  * ui.js — all drawing of screens, overlays and debug info.
  * Pure drawing: reads GameState, never changes it.
  */
-import { WIDTH, HEIGHT, TOTAL_LEVELS, PLAY_AREA, INTERACTION_RADIUS } from './config.js';
+import { WIDTH, HEIGHT, TOTAL_LEVELS, PLAY_AREA, INTERACTION_RADIUS, CONFIG } from './config.js';
+import { drawParticles } from './particles.js';
 import { drawStation, drawSlots } from './station.js';
 import { rectsOverlap, boundsCenter } from './collision.js';
 import { CONDITIONS, wiltCountdown } from './growth.js';
@@ -99,7 +100,9 @@ export function drawPlaying(ctx, state, inputView, sprites) {
   drawStation(ctx, state.animTime);
   drawSlots(ctx, state.entities?.slots ?? []);
   for (const sprite of sprites) sprite.draw(ctx);
+  drawParticles(ctx, state.particles);
   drawPlantStatusDots(ctx, state.entities?.pots ?? [], state.animTime);
+  drawHydrationBars(ctx, state.entities?.pots ?? [], state.animTime);
   drawCarriedWaterMeter(ctx, state);
   if (!state.nearTank) drawPlantCard(ctx, state.nearbyPot);
   drawInteractionPrompt(ctx, state);
@@ -113,27 +116,29 @@ export function drawPlaying(ctx, state, inputView, sprites) {
   hint(ctx, 'A/D move · W thrust · E fill canister at tank / water pot · Space lamp on/off · R restart · P pause · F debug · H hitboxes');
 }
 
-/** Bobbing "E" key badge above whatever the player can interact with (tank first, then pot). */
+/**
+ * Bobbing "E" key badge above whatever the player can interact with (tank first, then pot),
+ * with a short label. Red when the action isn't possible right now.
+ */
 function drawInteractionPrompt(ctx, state) {
-  const tank = state.nearTank ? state.entities.tank : null;
-  const target = tank ?? state.nearbyPot;
-  if (!target) return;
+  const prompt = state.nearTank ? tankPrompt(state) : potPrompt(state);
+  if (!prompt) return;
 
+  const { target, label, color, gap } = prompt;
   const x = target.centerX;
-  const y = target.y - 18 + Math.sin(state.animTime * 4) * 3;
-  if (tank) {
-    ctx.fillStyle = COLORS.glow;
-    ctx.font = `bold 11px ${FONT}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'bottom';
-    ctx.fillText(state.fillingCanister ? 'filling… (E to stop)' : 'fill canister', x, y - 14);
-  }
+  const y = target.y - gap + Math.sin(state.animTime * 4) * 3;
+
+  ctx.fillStyle = color;
+  ctx.font = `bold 11px ${FONT}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'bottom';
+  ctx.fillText(label, x, y - 14);
 
   ctx.save();
-  ctx.shadowColor = COLORS.glow;
+  ctx.shadowColor = color;
   ctx.shadowBlur = 10;
   ctx.fillStyle = 'rgba(10, 12, 31, 0.85)';
-  ctx.strokeStyle = COLORS.glow;
+  ctx.strokeStyle = color;
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.roundRect(x - 11, y - 11, 22, 22, 5);
@@ -141,11 +146,88 @@ function drawInteractionPrompt(ctx, state) {
   ctx.stroke();
   ctx.restore();
 
-  ctx.fillStyle = COLORS.glow;
+  ctx.fillStyle = color;
   ctx.font = `bold 13px ${FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('E', x, y + 1);
+}
+
+function tankPrompt(state) {
+  return {
+    target: state.entities.tank,
+    label: state.fillingCanister ? 'filling… (E to stop)' : 'fill canister',
+    color: COLORS.glow,
+    gap: 18,
+  };
+}
+
+function potPrompt(state) {
+  const pot = state.nearbyPot;
+  if (!pot) return null;
+  const plant = pot.plant;
+  const canPourAmount = state.resources.canister.amount >= CONFIG.resources.canister.pourCost;
+
+  let label = 'water';
+  let color = COLORS.glow;
+  if (plant.wilted) [label, color] = ['dead', COLORS.hint];
+  else if (plant.hydration >= 100) [label, color] = ['full', COLORS.subtle];
+  else if (!canPourAmount) [label, color] = ['canister empty', COLORS.bad];
+
+  return { target: pot, label, color, gap: 30 }; // sits above the hydration bar
+}
+
+// ---------- Hydration bars (above every living plant) ----------
+const HYDRATION_BAR = { w: 40, h: 5, gapAbovePot: 8, flashTime: 0.45 };
+const HYDRATION_COLORS = {
+  track: 'rgba(10, 12, 31, 0.8)',
+  sweetSpot: 'rgba(93, 255, 160, 0.18)', // band where water doesn't hold growth back
+  normal: '#4fb4ff',
+  wet: '#a8dcff',
+  dry: '#ff6b6b',
+  tick: 'rgba(255, 255, 255, 0.45)',
+};
+
+/**
+ * Hydration 0-100 for each plant. The faint green band marks the healthy range
+ * (above the growth minimum, below the overwatering line); red = too dry to grow.
+ */
+function drawHydrationBars(ctx, pots, time) {
+  const { minHydration, overwaterThreshold } = CONFIG.growth;
+  const { w, h, gapAbovePot, flashTime } = HYDRATION_BAR;
+
+  for (const pot of pots) {
+    const plant = pot.plant;
+    if (!plant || plant.wilted) continue;
+
+    const x = Math.round(pot.centerX - w / 2);
+    const y = Math.round(pot.y - gapAbovePot);
+    const toX = (value) => x + (w * value) / 100;
+
+    ctx.fillStyle = HYDRATION_COLORS.track;
+    ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
+    ctx.fillStyle = HYDRATION_COLORS.sweetSpot;
+    ctx.fillRect(toX(minHydration), y, toX(overwaterThreshold) - toX(minHydration), h);
+
+    const drying = plant.condition === CONDITIONS.DRYING;
+    let color = HYDRATION_COLORS.normal;
+    if (plant.hydration <= minHydration) color = HYDRATION_COLORS.dry;
+    else if (plant.hydration > overwaterThreshold) color = HYDRATION_COLORS.wet;
+    if (!(drying && Math.sin(time * 12) < 0)) {
+      ctx.fillStyle = color;
+      ctx.fillRect(x, y, (w * plant.hydration) / 100, h);
+    }
+
+    ctx.fillStyle = HYDRATION_COLORS.tick;
+    ctx.fillRect(Math.round(toX(minHydration)), y - 1, 1, h + 2);
+    ctx.fillRect(Math.round(toX(overwaterThreshold)), y - 1, 1, h + 2);
+
+    const sinceWatered = time - pot.wateredAt;
+    if (sinceWatered < flashTime) {
+      ctx.fillStyle = `rgba(255, 255, 255, ${0.6 * (1 - sinceWatered / flashTime)})`;
+      ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
+    }
+  }
 }
 
 // ---------- Plant status (dots on every pot + card above the pot in reach) ----------
@@ -180,7 +262,7 @@ function drawPlantStatusDots(ctx, pots, time) {
   }
 }
 
-const CARD = { w: 128, h: 74, gapAbovePot: 40 };
+const CARD = { w: 128, h: 74, gapAbovePot: 62 }; // clears the hydration bar and the E prompt
 const STAGE_COLORS = {
   SEED: '#c9a26b',
   SPROUT: '#a6ff9d',

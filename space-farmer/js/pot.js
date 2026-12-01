@@ -44,7 +44,8 @@ export class PlantPot extends Sprite {
       animation: new Animation({ frames: SWAY.length, fps: 3, startTime: Math.random() * 2 }),
     });
     this.plant = plant;
-    this.slotIndex = -1; // set by levels.js
+    this.slotIndex = -1;         // set by levels.js
+    this.wateredAt = -Infinity;  // GameState.animTime of the last pour (UI flash)
   }
 
   /** With a spritesheet, one frame per stage. */

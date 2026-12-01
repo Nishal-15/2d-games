@@ -10,6 +10,7 @@ import * as input from './input.js';
 import { STATES, GameState, setState, resetRun, loadLevel, isFinalLevel, getDrawList, getObstacles } from './state.js';
 import { findNearestPot, playerNearSprite } from './collision.js';
 import { updateGrowth } from './growth.js';
+import { spawnPour, updateParticles } from './particles.js';
 import {
   useCanister, canUseLight, fillCanister, isCanisterFull, isSupplyEmpty, updateResources, fillRatio,
 } from './resources.js';
@@ -76,6 +77,7 @@ function updatePlaying(dt) {
   handleResourceActions(dt, lamp);
   syncResourceVisuals(player, tank);
   announceGrowthEvents(updateGrowth(dt, pots, lamp));
+  updateParticles(GameState.particles, dt);
 
   if (input.pointer.pressed) {
     GameState.feedback.click = { x: input.pointer.x, y: input.pointer.y, at: GameState.animTime };
@@ -163,11 +165,19 @@ function stopFilling(message) {
   recordAction(message);
 }
 
+/**
+ * E at a pot: pour one measure from the carried canister.
+ * Refused (nothing spent) when the plant is dead or full, a pour is still playing,
+ * or the canister can't cover a full measure.
+ */
 function pourOn(pot) {
   if (!pot) {
     recordAction('Nothing in reach');
     return;
   }
+  const { player } = GameState.entities;
+  if (player.isPouring) return; // let the current pour finish
+
   const slot = pot.slotIndex + 1;
   const plant = pot.plant;
   if (plant.wilted) {
@@ -180,11 +190,27 @@ function pourOn(pot) {
   }
   const cost = RESOURCE_RULES.canister.pourCost;
   if (!useCanister(cost)) {
-    recordAction('Canister empty: fill it at the dispenser');
+    recordAction(describeEmptyCanister(cost));
     return;
   }
+
   plant.addWater(PLANT_RULES.hydrationPerPour);
+  pot.wateredAt = GameState.animTime; // flashes the hydration bar
+  player.startPour(Math.sign(pot.centerX - player.centerX));
+  spawnPour(GameState.particles, player.canisterSpout, potSoil(pot), PLANT_RULES);
   recordAction(`Watered slot ${slot}: hydration ${Math.round(plant.hydration)}% (−${cost} water)`);
+}
+
+function describeEmptyCanister(cost) {
+  const left = GameState.resources.canister.amount;
+  return left <= 0
+    ? 'Canister empty: fill it at the dispenser'
+    : `Canister has only ${Math.floor(left)} water (a pour needs ${cost})`;
+}
+
+/** Where droplets land: the soil surface at the top of the pot. */
+function potSoil(pot) {
+  return { x: pot.centerX, y: pot.y + pot.h - 27 };
 }
 
 function toggleLamp(lamp) {

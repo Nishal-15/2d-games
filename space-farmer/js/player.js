@@ -69,6 +69,23 @@ export class Player extends Sprite {
     this.onGround = true;
     this.thrusting = false;
     this.canisterFill = 0; // 0..1, set by game.js from the carried canister (visual only)
+    this.pourTimer = 0;    // seconds left in the current pour animation
+  }
+
+  // ---------- Pouring ----------
+  /** Play the pour animation, turning to face the pot first. */
+  startPour(direction) {
+    if (direction) this.facing = direction;
+    this.pourTimer = CONFIG.plant.pourDuration;
+  }
+
+  get isPouring() {
+    return this.pourTimer > 0;
+  }
+
+  /** Canister spout in canvas pixels — where water droplets start. */
+  get canisterSpout() {
+    return { x: this.centerX + this.facing * 15, y: this.y + 35 };
   }
 
   // ---------- Simulation ----------
@@ -84,6 +101,7 @@ export class Player extends Sprite {
     this.respondToCollisions(hit);
 
     if (controls.moveX !== 0) this.facing = controls.moveX;
+    this.pourTimer = Math.max(0, this.pourTimer - dt);
     this.updateAnimation(dt);
   }
 
@@ -268,10 +286,21 @@ export class Player extends Sprite {
     ctx.fill();
   }
 
-  /** Small jerry can in the hand; the window shows how full it is. */
+  /** Small jerry can in the hand; the window shows how full it is. Tips forward while pouring. */
   drawCanister(ctx, x, y) {
     const w = 11;
     const h = 12;
+
+    ctx.save();
+    if (this.isPouring) {
+      // Ease in and out: tip forward, hold, tip back.
+      const t = 1 - this.pourTimer / CONFIG.plant.pourDuration;
+      const tip = Math.sin(Math.PI * t) * 1.1;
+      ctx.translate(x + 2, y + 2); // pivot near the hand
+      ctx.rotate(tip);
+      ctx.translate(-(x + 2), -(y + 2));
+    }
+
     ctx.fillStyle = COLORS.canister;
     ctx.beginPath();
     ctx.roundRect(x, y, w, h, 2);
@@ -282,6 +311,7 @@ export class Player extends Sprite {
     const fillHeight = (h - 4) * Math.max(0, Math.min(1, this.canisterFill));
     ctx.fillStyle = COLORS.canisterWater;
     ctx.fillRect(x + 2, y + h - 2 - fillHeight, w - 4, fillHeight);
+    ctx.restore();
   }
 
   /** Flickering flame below the backpack while W is held. */

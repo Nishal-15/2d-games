@@ -47,6 +47,7 @@ export const GameState = {
   nearbyPot: null, // pot within the player's interaction radius (closest), or null
   nearTank: false, // player is close enough to use the water dispenser
   fillingCanister: false, // dispenser is currently filling the carried canister
+  particles: [],          // visual-only droplets/splashes (particles.js)
 
   debug: {
     show: false,         // FPS + state inspector overlay (F)
@@ -91,6 +92,7 @@ export function loadLevel(level) {
   GameState.nearbyPot = null;
   GameState.nearTank = false;
   GameState.fillingCanister = false;
+  GameState.particles.length = 0;
   GameState.feedback.lastAction = null;
   GameState.feedback.click = null;
 }
