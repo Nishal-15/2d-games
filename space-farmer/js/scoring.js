@@ -27,6 +27,7 @@ export function createLevelScore() {
     timeLeft: 0,
     timeBonus: 0,
     finished: false, // end bonuses applied
+    cheated: false,  // a dev-panel cheat was used this level (shown on the result screen)
   };
 }
 

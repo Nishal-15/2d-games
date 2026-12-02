@@ -39,9 +39,10 @@ export const NEUTRAL_MODIFIERS = Object.freeze({ ambient: 0, decayFactor: 1, gro
 /**
  * Apply the growth rules to every pot.
  * @param {(pot) => object} [getModifiers]  environment modifiers per pot
+ * @param {object} [rules]  growth rules for this level (CONFIG.growth + level overrides)
  * @returns {Array<{ pot, type: 'stage'|'wilted', stage?: string }>} things worth telling the player
  */
-export function updateGrowth(dt, pots, lamp, getModifiers = () => NEUTRAL_MODIFIERS) {
+export function updateGrowth(dt, pots, lamp, getModifiers = () => NEUTRAL_MODIFIERS, rules = CONFIG.growth) {
   const events = [];
   for (const pot of pots) {
     const plant = pot.plant;
@@ -49,7 +50,7 @@ export function updateGrowth(dt, pots, lamp, getModifiers = () => NEUTRAL_MODIFI
     const mods = getModifiers(pot);
     // Total light reaching the plant: lamp beam + ambient (e.g. sunlight), capped at full.
     pot.lightIntensity = Math.min(1, lightIntensityAt(pot, lamp) + mods.ambient); // also read by the UI glow
-    const event = updatePlant(plant, dt, pot.lightIntensity, mods);
+    const event = updatePlant(plant, dt, pot.lightIntensity, mods, rules);
     if (event) events.push({ pot, ...event });
   }
   return events;

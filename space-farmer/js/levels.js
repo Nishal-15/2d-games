@@ -18,7 +18,9 @@
  *   debris          optional { seed, firstAt, minGap, maxGap }: seeded space-debris schedule (debris.js)
  *   switches        wall levers the player toggles with E ({ id, type, label, x, startsOn });
  *                   type is a SWITCH_TYPES value: heater, vent or shield
- *   tank, player, lamp   positions ({ x } / { y, angle })
+ *   tank, player, lamp   positions ({ x } / { y, angle, tuning? })
+ *   growth          optional overrides of CONFIG.growth for this level (difficulty tuning)
+ *   lamp.tuning     optional overrides of CONFIG.lamp (e.g. a wider, more forgiving beam)
  */
 import { FLOOR_Y, CEILING_Y, PLAY_AREA, CONFIG } from './config.js';
 import { GameState, refreshScore } from './state.js';
@@ -50,15 +52,17 @@ export const LEVELS = deepFreeze({
     timer: 300,             // long timer: 5 minutes
     requiredMature: 3,      // win = every plant MATURE
     pots: { count: 3, centerX: 590, spacing: 120 },
-    resources: {            // generous: plenty of water, a bigger battery and canister
-      water: { max: 300, start: 300 },
-      light: { max: 120, start: 120 },
+    resources: {            // generous: plenty of water, a fast recycler, a bigger battery and canister
+      water: { max: 300, start: 300, regenRate: 1 },
+      light: { max: 150, start: 150 },
       canister: { capacity: 50, start: 0 },
     },
     switches: [],
     tank: { x: 50 },
     player: { x: 180 },
-    lamp: { y: 140, angle: 0 },
+    // Pivot height, starting aim (degrees, + = right) and a wider, softer beam:
+    // aiming still helps, but a straight-down lamp reaches every pot a little.
+    lamp: { y: 140, angle: 0, tuning: { coneHalfAngle: 32, coreFraction: 0.5 } },
   },
   2: {
     name: 'Rationed Bay',
@@ -67,14 +71,18 @@ export const LEVELS = deepFreeze({
       'Pull the wall levers with E: Heater for ❄ plants (drains the battery), Vent against over-watering, Shield against solar flares (it also blocks sunlight).',
       'Debris breaks in through the right wall. Stand in its path to protect the marked plant.',
     ],
-    timer: 240,             // shorter than the tutorial's 300
+    timer: 165,             // shorter than the tutorial's 300
     requiredMature: 4,      // win = 4 of the 5 plants MATURE
     pots: { count: 5, centerX: 650, spacing: 96 },
     plants: [SEED, { stage: SEED, coldSensitive: true }, SEED, { stage: SEED, coldSensitive: true }, SEED],
     resources: {            // hard cap: a small tank and NO recycler — every drop counts
-      water: { max: 200, start: 200, regenRate: 0 },
-      light: { max: 100, start: 100 },
+      water: { max: 150, start: 150, regenRate: 0 },
+      light: { max: 90, start: 90 },
       canister: { capacity: 30, start: 0 },
+    },
+    growth: {               // "Hard": plants dry out and lose light faster than in the tutorial
+      hydrationDecay: 1.6,
+      lightDecay: 5,
     },
     hazards: { cold: true, humid: true, solarFlares: true },
     // Seeded debris schedule: same seed → same pieces, times and targets every attempt.
@@ -124,6 +132,7 @@ export function loadLevel(n) {
   GameState.timer = level.timer;
   GameState.timerMax = level.timer;
   GameState.requiredMature = level.requiredMature;
+  GameState.growthRules = Object.freeze({ ...CONFIG.growth, ...level.growth }); // per-level difficulty
 
   resetResources(level.resources);
   GameState.entities = buildScene(level);
@@ -180,7 +189,7 @@ export function buildScene(level) {
   const lamp = new Lamp((Math.min(...xs) + Math.max(...xs)) / 2, level.lamp.y, {
     cordTop: CEILING_Y,
     angle: (level.lamp.angle ?? 0) * (Math.PI / 180),
-    tuning: CONFIG.lamp,
+    tuning: { ...CONFIG.lamp, ...level.lamp.tuning }, // per-level beam overrides
   });
 
   const tank = new WaterTank(level.tank.x, 0, { level: 1 }); // gauge follows the supply each frame

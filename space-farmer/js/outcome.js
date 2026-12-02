@@ -58,7 +58,7 @@ export function isWaterDepleted(state) {
  * assuming perfect light and the slowest drying this level allows.
  */
 function countFinishableWithoutWater(state) {
-  const growth = CONFIG.growth;
+  const growth = state.growthRules ?? CONFIG.growth;
   const humid = state.environment?.hazards.humid;
   const slowestDecay = growth.hydrationDecay * (humid ? CONFIG.environment.vent.humidDecayFactor : 1);
 

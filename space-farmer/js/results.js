@@ -100,6 +100,9 @@ export function drawResultScreen(ctx, state, pointer) {
   text(ctx, statsLine(state), cx, PANEL.y + 119, { size: 12, color: COLORS.subtle, mono: true });
 
   const result = won ? state.levelResults.at(-1) : state.levelScore;
+  if (result?.cheated) {
+    text(ctx, 'DEV CHEATS USED', PANEL.x + PANEL.w - 18, PANEL.y + 18, { size: 10, bold: true, color: COLORS.bad, align: 'right', mono: true });
+  }
   let y = drawBreakdown(ctx, breakdownRows(result), PANEL.y + 136, state.stateTime);
   y = drawTotals(ctx, state, result, won, finalWin, y + 6);
 

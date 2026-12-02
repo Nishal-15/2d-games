@@ -5,6 +5,7 @@
  */
 import { resources } from './resources.js';
 import { createLevelScore, levelTotal, scoreEndBonuses } from './scoring.js';
+import { createDevState } from './devtools.js';
 
 // ---------- States ----------
 export const STATES = Object.freeze({
@@ -51,6 +52,7 @@ export const GameState = {
   timer: 0,            // seconds remaining
   timerMax: 0,         // seconds at the start of the level
   requiredMature: 0,   // mature plants needed to clear the level
+  growthRules: null,   // CONFIG.growth merged with this level's `growth` overrides
   levelScore: createLevelScore(), // this level's breakdown (scoring.js)
   resources,           // { water, light, canister } — owned by resources.js (same object)
   entities: null,      // { slots, pots, player, tank, lamp }
@@ -72,6 +74,7 @@ export const GameState = {
     show: false,         // FPS + state inspector overlay (F)
     showHitboxes: false, // collision boxes, play area and interaction radius (H)
   },
+  dev: createDevState(), // cheat panel: { open, freezeTimer, invinciblePlants } (devtools.js)
 
   // Last-action message and click ripple.
   feedback: {

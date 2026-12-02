@@ -52,7 +52,7 @@ export const PLANT_RULES = Object.freeze({
 export const GROWTH_RULES = Object.freeze({
   // A plant grows only while BOTH are above these thresholds.
   minHydration: 20,
-  minLight: 30,
+  minLight: 25,
 
   baseRate: 2.5,          // progress/s in ideal conditions (100 progress = seed → mature in 40s)
 
@@ -65,11 +65,11 @@ export const GROWTH_RULES = Object.freeze({
   optimalLight: 70,
   lowLightFactor: 0.4,
 
-  hydrationDecay: 2,      // hydration lost per second (evaporation)
+  hydrationDecay: 1.2,    // hydration lost per second (evaporation)
   // Light exposure moves toward (beam intensity × 100): a plant in a weak or distant
   // part of the beam levels off lower than one in the bright core.
   lightGain: 15,          // exposure gained per second while below that target
-  lightDecay: 8,          // exposure lost per second while above it (or in the dark)
+  lightDecay: 3,          // exposure lost per second while above it: light lingers, so one lamp can tend several plants in turn
 
   wiltAfter: 5,           // N: seconds at 0 hydration before the plant wilts and dies
   matureIsStable: true,   // mature plants stop using water/light (ready to harvest)
@@ -114,10 +114,10 @@ export const ENVIRONMENT_RULES = Object.freeze({
 export const DEBRIS_RULES = Object.freeze({
   telegraph: 1.5,           // seconds of warning (blinking breach + path preview) before each piece
   speed: 95,                // px/s drift speed: slow enough to react, low gravity
-  plantHydrationLoss: 15,   // a hit plant loses this much hydration…
-  plantProgressLoss: 10,    // …and this much growth (never drops below its current stage)
+  plantHydrationLoss: 25,   // a hit plant loses this much hydration…
+  plantProgressLoss: 15,    // …and this much growth (never drops below its current stage)
   playerKnockback: 170,     // px/s shove when the player catches a piece
-  canisterSpill: 5,         // water knocked out of the canister on a catch
+  canisterSpill: 2,         // water knocked out of the canister on a catch
 });
 
 // ---------- Juice (visual only) ----------
@@ -138,7 +138,7 @@ export const EFFECT_RULES = Object.freeze({
 // ---------- Scoring ----------
 export const SCORE_RULES = Object.freeze({
   stagePoints: { SPROUT: 10, GROWING: 25, MATURE: 100 }, // each time a plant reaches a stage
-  debrisCaught: 15,        // intercepting a piece of debris before it hits a plant
+  debrisCaught: 20,        // intercepting a piece of debris before it hits a plant
   waterLeftBonus: 0.5,     // end of level: points per unit of water left (tank + canister)
   timeLeftBonus: 2,        // end of level: points per whole second left on the timer
   wastedWaterPenalty: 1,   // points lost per unit of water that overflowed a full plant
@@ -209,7 +209,16 @@ export const ACTIONS = Object.freeze({
   mute: ['KeyM'],           // sound on/off (any screen)
   toggleDebug: ['KeyF'],
   toggleHitboxes: ['KeyH'],
-  // Temporary debug shortcuts until real win/lose rules exist.
-  debugCompleteLevel: ['Digit1'],
-  debugLose: ['Digit2'],
+  // Dev panel (devtools.js): ` toggles it; number keys are cheats only while it is open.
+  devPanel: ['Backquote'],
+  cheatWin: ['Digit1'],
+  cheatLose: ['Digit2'],
+  cheatSkip: ['Digit3'],
+  cheatWater: ['Digit4'],
+  cheatLight: ['Digit5'],
+  cheatHydrate: ['Digit6'],
+  cheatGrow: ['Digit7'],
+  cheatTime: ['Digit8'],
+  cheatFreeze: ['Digit9'],
+  cheatInvincible: ['Digit0'],
 });

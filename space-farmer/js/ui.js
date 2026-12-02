@@ -58,7 +58,7 @@ export function drawPlaying(ctx, state, inputView, sprites) {
   drawParticles(ctx, state.particles);
   drawPopups(ctx, state.popups);
   drawPlantStatusDots(ctx, state.entities?.pots ?? [], state.animTime);
-  drawHydrationBars(ctx, state.entities?.pots ?? [], state.animTime);
+  drawHydrationBars(ctx, state.entities?.pots ?? [], state.animTime, state.growthRules ?? CONFIG.growth);
   drawCarriedWaterMeter(ctx, state);
   if (!state.nearTank) drawPlantCard(ctx, state.nearbyPot);
   drawInteractionPrompt(ctx, state);
@@ -229,8 +229,8 @@ const HYDRATION_COLORS = {
  * Hydration 0-100 for each plant. The faint green band marks the healthy range
  * (above the growth minimum, below the overwatering line); red = too dry to grow.
  */
-function drawHydrationBars(ctx, pots, time) {
-  const { minHydration, overwaterThreshold } = CONFIG.growth;
+function drawHydrationBars(ctx, pots, time, rules) {
+  const { minHydration, overwaterThreshold } = rules;
   const { w, h, gapAbovePot, flashTime } = HYDRATION_BAR;
 
   for (const pot of pots) {

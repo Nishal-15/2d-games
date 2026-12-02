@@ -27,6 +27,7 @@ import { updateGrowth } from './growth.js';
 import { spawnPour, spawnSparks, spawnGrowthBurst, updateParticles } from './particles.js';
 import { initAudio, playSound, toggleMute } from './audio.js';
 import { addShake, updateShake, drawTransition, drawVignette } from './effects.js';
+import { handleDevInput, applyDevToggles, drawDevPanel, timerStep } from './devtools.js';
 import { updateDebris } from './debris.js';
 import {
   useCanister, canUseLight, fillCanister, isCanisterFull, isSupplyEmpty, updateResources, fillRatio,
@@ -137,6 +138,7 @@ function handleGlobalInput() {
   if (input.wasPressed('toggleDebug')) GameState.debug.show = !GameState.debug.show;
   if (input.wasPressed('toggleHitboxes')) GameState.debug.showHitboxes = !GameState.debug.showHitboxes;
   if (input.wasPressed('mute')) toggleSound();
+  handleDevInput(GameState, input, DEV_API);
   if (input.wasPressed('pause')) togglePause();
   if (input.wasPressed('restart') && (GameState.current === STATES.PLAYING || GameState.current === STATES.PAUSED)) {
     restartLevel();
@@ -217,7 +219,7 @@ function updatePlaying(dt) {
   announceEnvironmentEvents(updateEnvironment(dt, GameState));
   handleResourceActions(dt, lamp);
   syncResourceVisuals(player, tank);
-  announceGrowthEvents(updateGrowth(dt, pots, lamp, (pot) => modifiersFor(pot, GameState)));
+  announceGrowthEvents(updateGrowth(dt, pots, lamp, (pot) => modifiersFor(pot, GameState), GameState.growthRules));
   resolveDebrisEvents(updateDebris(dt, GameState.timerMax - GameState.timer, GameState));
   updateParticles(GameState.particles, dt);
   updatePopups(GameState.popups, dt);
@@ -228,14 +230,33 @@ function updatePlaying(dt) {
     recordAction(`✓ ${finishedStep.title}`);
   }
 
+  applyDevToggles(GameState);
   const outcome = evaluateOutcome(GameState);
-  if (outcome) {
-    endLevel(outcome);
-    return;
-  }
-  if (input.wasPressed('debugCompleteLevel')) endLevel({ won: true, reason: 'Debug: level skipped' });
-  else if (input.wasPressed('debugLose')) endLevel({ won: false, reason: 'Debug: level failed' });
+  if (outcome) endLevel(outcome);
 }
+
+// ---------- Dev panel ----------
+/** Game actions the cheat panel may call (see devtools.js). */
+const DEV_API = {
+  inLevel: () => [STATES.PLAYING, STATES.PAUSED, STATES.TUTORIAL_INTRO].includes(GameState.current),
+  log: (message) => recordAction(message),
+  completeLevel: () => {
+    if (GameState.current === STATES.PLAYING) endLevel({ won: true, reason: 'DEV: level completed by cheat' });
+  },
+  failLevel: () => {
+    if (GameState.current === STATES.PLAYING) endLevel({ won: false, reason: 'DEV: level failed by cheat' });
+  },
+  /** Jump straight into the next level (no score banked); on the final level, win. */
+  skipLevel: () => {
+    if (isFinalLevel()) {
+      if (GameState.current === STATES.PLAYING) endLevel({ won: true, reason: 'DEV: final level skipped' });
+      return;
+    }
+    loadLevel(GameState.level + 1);
+    GameState.levelScore.cheated = true;
+    setState(STATES.PLAYING);
+  },
+};
 
 /**
  * What E will act on: the tank first, otherwise whichever of the nearest
@@ -380,7 +401,7 @@ const SWITCH_MESSAGES = {
 /** Count down; tick every second in the final stretch. */
 function tickTimer(dt) {
   const before = Math.ceil(GameState.timer);
-  GameState.timer = Math.max(0, GameState.timer - dt);
+  GameState.timer = Math.max(0, GameState.timer - timerStep(GameState, dt)); // dev panel can freeze it
   const after = Math.ceil(GameState.timer);
   if (after < before && after > 0 && after <= CONFIG.effects.timerTickBelow) playSound('tick');
 }
@@ -641,6 +662,7 @@ function render() {
     ui.drawHitboxes(ctx, GameState, [...sprites, ...(GameState.debris?.active ?? [])]);
   }
   if (GameState.debug.show) ui.drawDebugPanel(ctx, GameState, loop.fps, inputView);
+  drawDevPanel(ctx, GameState);
 }
 
 /** The game scene, offset by the current screen shake (the HUD is drawn separately, unshaken). */
