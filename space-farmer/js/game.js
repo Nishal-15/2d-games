@@ -48,7 +48,16 @@ function update(dt) {
   GameState.stateTime += dt;
   if (GameState.current !== STATES.PAUSED) GameState.animTime += dt;
 
+  // One state change per input frame: if a global key (restart, pause, a dev cheat)
+  // changed the state, this frame's remaining input must not also act on the new
+  // screen or level (e.g. R+E restarting AND pouring, or a cheat-win AND skipping
+  // the result screen).
+  const transitionsBefore = GameState.transitions;
   handleGlobalInput();
+  if (GameState.transitions !== transitionsBefore) {
+    input.endFrame();
+    return;
+  }
 
   switch (GameState.current) {
     case STATES.MENU:

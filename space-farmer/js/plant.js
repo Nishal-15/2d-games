@@ -90,13 +90,14 @@ export class Plant {
 
   /**
    * Advance growth progress. Wilted plants don't grow.
-   * @returns {boolean} true if this crossed into a new growth stage
+   * @returns {string[]} every stage entered by this step, in order (usually 0 or 1,
+   *          but a big step can cross two — each must still award its points)
    */
   grow(amount) {
-    if (this.wilted) return false;
-    const before = this.growthStage;
+    if (this.wilted) return [];
+    const before = this.progress;
     this.progress = clampStat(this.progress + amount);
-    return this.growthStage !== before;
+    return GROWTH_ORDER.filter((stage) => STAGE_PROGRESS[stage] > before && STAGE_PROGRESS[stage] <= this.progress);
   }
 
   /**

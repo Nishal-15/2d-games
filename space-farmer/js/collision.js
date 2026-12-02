@@ -12,6 +12,10 @@ import { INTERACTION_RADIUS } from './config.js';
 // after a push-out, so standing on a box never registers as a side hit).
 const EPSILON = 0.01;
 
+// Longest single movement step (px). Smaller than the thinnest solid (the 34px lamp
+// head) and the player hitbox, so sub-stepped movement can't tunnel through anything.
+const MAX_STEP = 6;
+
 // ---------- Queries ----------
 /** True if two bounds overlap with a positive area. */
 export function rectsOverlap(a, b) {
@@ -75,6 +79,19 @@ export function findNearestPot(player, pots, radius = INTERACTION_RADIUS) {
 export function moveAndCollide(body, dx, dy, obstacles = [], area = null) {
   const result = { hitX: false, hitCeiling: false, landed: false };
 
+  // Anti-tunneling: long moves are split into sub-steps no longer than MAX_STEP,
+  // so a fast body can never jump clean over a thin obstacle in one frame.
+  const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / MAX_STEP));
+  for (let i = 0; i < steps; i++) {
+    moveStep(body, result.hitX ? 0 : dx / steps, dy / steps, obstacles, result);
+  }
+
+  if (area) clampToArea(body, area, result);
+  return result;
+}
+
+/** One sub-step of moveAndCollide: X then Y, each pushed out of any solid it entered. */
+function moveStep(body, dx, dy, obstacles, result) {
   // Horizontal pass.
   body.x += dx;
   if (dx !== 0) {
@@ -103,9 +120,6 @@ export function moveAndCollide(body, dx, dy, obstacles = [], area = null) {
       }
     }
   }
-
-  if (area) clampToArea(body, area, result);
-  return result;
 }
 
 /** Room walls, ceiling and floor. */

@@ -74,9 +74,15 @@ export function scoreEndBonuses(levelScore, { waterLeft, timeLeft }) {
   return levelScore.waterBonus + levelScore.timeBonus;
 }
 
+/**
+ * A level's points never go below 0: penalties still show in full in the breakdown,
+ * but a bad level can't eat into points banked from earlier levels (and the HUD
+ * never has to display a negative score).
+ */
 export function levelTotal(levelScore) {
-  return levelScore.stagePoints + levelScore.debrisPoints + levelScore.waterBonus + levelScore.timeBonus
+  const raw = levelScore.stagePoints + levelScore.debrisPoints + levelScore.waterBonus + levelScore.timeBonus
     - levelScore.wastePenalty - levelScore.wiltPenalty;
+  return Math.max(0, raw);
 }
 
 /**

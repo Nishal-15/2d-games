@@ -130,28 +130,39 @@ export function updateDebris(dt, elapsed, state) {
   const { player, pots } = state.entities;
   for (let i = debris.active.length - 1; i >= 0; i--) {
     const piece = debris.active[i];
-    piece.update(dt);
+    const event = moveAndResolve(piece, dt, player, pots);
+    if (event) {
+      debris.active.splice(i, 1);
+      events.push(event);
+    }
+  }
+  return events;
+}
+
+const DEBRIS_MAX_STEP = 4; // px per collision check: no tunneling past the player or a plant
+
+/**
+ * Move one piece in short sub-steps, testing collisions after each, so even a long
+ * frame (tab hitch) can't carry it straight through the player or its target.
+ * @returns {object|null} caught | hit-plant | missed event, or null while still flying
+ */
+function moveAndResolve(piece, dt, player, pots) {
+  const travel = Math.hypot(piece.vx, piece.vy) * dt;
+  const steps = Math.max(1, Math.ceil(travel / DEBRIS_MAX_STEP));
+  for (let s = 0; s < steps; s++) {
+    piece.update(dt / steps);
     const bounds = piece.getBounds();
 
-    if (rectsOverlap(bounds, player.getBounds())) {
-      debris.active.splice(i, 1);
-      events.push({ type: 'caught', piece });
-      continue;
-    }
+    if (rectsOverlap(bounds, player.getBounds())) return { type: 'caught', piece };
     // Only the marked target can be hit: the path preview always tells the truth,
     // even when the flight line passes over a neighbouring pot.
     const target = piece.target;
     if (pots.includes(target) && rectsOverlap(bounds, plantHitZone(target))) {
-      debris.active.splice(i, 1);
-      events.push({ type: 'hit-plant', piece, pot: target });
-      continue;
+      return { type: 'hit-plant', piece, pot: target };
     }
-    if (bounds.right < 0 || bounds.left > WIDTH || bounds.top > HEIGHT) {
-      debris.active.splice(i, 1);
-      events.push({ type: 'missed', piece });
-    }
+    if (bounds.right < 0 || bounds.left > WIDTH || bounds.top > HEIGHT) return { type: 'missed', piece };
   }
-  return events;
+  return null;
 }
 
 /** Choose the target when the warning starts, so the path preview is honest. */

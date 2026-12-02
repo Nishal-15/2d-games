@@ -40,6 +40,7 @@ export const GameState = {
   stateTime: 0,   // seconds spent in the current state
   animTime: 0,    // seconds of unpaused time, drives background animation
   menuIndex: 0,   // keyboard-selected button on menu screens
+  transitions: 0, // counts setState calls (game.js allows one per input frame)
 
   // Run-wide (kept across levels; reset by resetRun)
   score: 0,         // HUD total = bankedScore + this level's running total
@@ -97,6 +98,7 @@ export function setState(next) {
   GameState.current = next;
   GameState.stateTime = 0;
   GameState.menuIndex = 0;
+  GameState.transitions += 1;
   return true;
 }
 

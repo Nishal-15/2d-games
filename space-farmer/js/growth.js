@@ -51,7 +51,12 @@ export function updateGrowth(dt, pots, lamp, getModifiers = () => NEUTRAL_MODIFI
     // Total light reaching the plant: lamp beam + ambient (e.g. sunlight), capped at full.
     pot.lightIntensity = Math.min(1, lightIntensityAt(pot, lamp) + mods.ambient); // also read by the UI glow
     const event = updatePlant(plant, dt, pot.lightIntensity, mods, rules);
-    if (event) events.push({ pot, ...event });
+    if (event?.type === 'stage') {
+      // One event per stage crossed, so a big step never skips a stage's points.
+      for (const stage of event.stages) events.push({ pot, type: 'stage', stage });
+    } else if (event) {
+      events.push({ pot, ...event });
+    }
   }
   return events;
 }
@@ -93,7 +98,8 @@ export function updatePlant(plant, dt, light, mods = NEUTRAL_MODIFIERS, rules = 
     condition = mods.reason ?? condition;
   }
   setCondition(plant, plant.dryTime > 0 ? CONDITIONS.DRYING : condition, rate);
-  if (rate > 0 && plant.grow(rate * dt)) return { type: 'stage', stage: plant.stage };
+  const entered = rate > 0 ? plant.grow(rate * dt) : [];
+  if (entered.length) return { type: 'stage', stage: entered.at(-1), stages: entered };
   return null;
 }
 
