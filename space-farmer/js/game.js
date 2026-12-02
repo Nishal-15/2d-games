@@ -3,15 +3,15 @@
  * Owns the canvas, runs the loop, polls input once per frame and
  * routes update/render by GameState.current.
  */
-import { WIDTH, HEIGHT, RESOURCE_RULES, PLANT_RULES, CONFIG } from './config.js';
+import { WIDTH, HEIGHT, RESOURCE_RULES, PLANT_RULES } from './config.js';
 import { drawHUD } from './hud.js';
 import { STAT_MAX } from './plant.js';
 import { createLoop } from './loop.js';
 import * as input from './input.js';
 import {
-  STATES, GameState, setState, resetRun, loadLevel, isFinalLevel, getDrawList, getObstacles,
-  refreshScore, finishLevelScore,
+  STATES, GameState, setState, getDrawList, getObstacles, refreshScore, finishLevelScore,
 } from './state.js';
+import { resetRun, loadLevel, isFinalLevel } from './levels.js';
 import { scoreStage, scoreWilt, scoreWaste } from './scoring.js';
 import { spawnPopup, updatePopups, formatPoints, POPUP_COLORS } from './popups.js';
 import { findNearestPot, playerNearSprite } from './collision.js';

@@ -1,68 +1,141 @@
 /**
- * levels.js — per-level layout configuration and scene building.
+ * levels.js — every level described as data, plus loadLevel(n) which rebuilds
+ * the whole level from that data.
  *
- * Each level lists its pot slots as plain { x, y } positions (x = slot center,
- * y = floor line). Use slotRow() for an evenly spaced row, or write positions by hand.
- * `plants` gives the starting plant per slot: a stage name, a Plant options object
- * ({ stage, progress, hydration, light }), or null for an empty slot.
- * The current values are a showcase of every stage until growth rules arrive.
+ * A level entry:
+ *   name            shown on the HUD
+ *   timer           seconds on the countdown
+ *   requiredMature  mature plants needed to clear the level
+ *   pots            { count, centerX, spacing }: an evenly spaced row of pot slots
+ *                   (or `slots: [{ x }, …]` to place them by hand)
+ *   plants          optional per-slot start: stage name, Plant options, or null (empty slot).
+ *                   Missing entries default to SEED.
+ *   resources       starting amounts and caps:
+ *                   { water: { max, start }, light: { max, start }, canister: { capacity, start } }
+ *   switches        environmental switches active in this level
+ *                   ({ id, type, label, x, startsOn }). Stored as data and runtime state
+ *                   for now; the switches phase gives them behaviour and visuals.
+ *   tank, player, lamp   positions ({ x } / { y, angle })
  */
 import { FLOOR_Y, CEILING_Y, PLAY_AREA, CONFIG } from './config.js';
+import { GameState, refreshScore } from './state.js';
+import { resetResources } from './resources.js';
+import { createLevelScore } from './scoring.js';
 import { Player } from './player.js';
 import { Plant, PLANT_STAGES } from './plant.js';
 import { PlantPot, POT_WIDTH, POT_HEIGHT } from './pot.js';
 import { WaterTank, Lamp } from './equipment.js';
 
-const { SEED, SPROUT, GROWING, MATURE, WILTED } = PLANT_STAGES;
-
 export const SLOT_COUNT_RANGE = Object.freeze({ min: 4, max: 6 });
 
+// ---------- Level data ----------
+export const LEVELS = deepFreeze({
+  1: {
+    name: 'Tutorial Pod',
+    timer: 180,
+    requiredMature: 3,
+    pots: { count: 4, centerX: 590, spacing: 110 },
+    resources: {
+      water: { max: 250, start: 250 },  // generous station tank for learning
+      light: { max: 100, start: 100 },
+      canister: { capacity: 40, start: 0 },
+    },
+    switches: [],
+    tank: { x: 50 },
+    player: { x: 180 },
+    lamp: { y: 140, angle: 0 },
+  },
+  2: {
+    name: 'Rationed Bay',
+    timer: 150,
+    requiredMature: 5,
+    pots: { count: 6, centerX: 590, spacing: 92 },
+    resources: {                         // strict caps
+      water: { max: 160, start: 160 },
+      light: { max: 80, start: 80 },
+      canister: { capacity: 30, start: 0 },
+    },
+    switches: [
+      { id: 'shutter', type: 'viewport-shutter', label: 'Viewport shutter', x: 480, startsOn: false },
+      { id: 'vent', type: 'heat-vent', label: 'Heat vent', x: 870, startsOn: true },
+    ],
+    tank: { x: 50 },
+    player: { x: 180 },
+    lamp: { y: 140, angle: 0 },
+  },
+});
+
+export const TOTAL_LEVELS = Object.keys(LEVELS).length;
+
+export function isFinalLevel(n = GameState.level) {
+  return n >= TOTAL_LEVELS;
+}
+
+export function getLevel(n) {
+  const level = LEVELS[n];
+  if (!level) throw new Error(`[levels] No level ${n}`);
+  return level;
+}
+
+// ---------- Loading ----------
+/** Start a brand-new run at level 1. */
+export function resetRun() {
+  GameState.bankedScore = 0;
+  GameState.levelResults = [];
+  loadLevel(1);
+}
+
+/**
+ * Fully reset everything a level owns and rebuild it from LEVELS[n]:
+ * entities, resources, timer, goal, switches, level score, effects and interaction state.
+ * Run-wide values (banked score, completed level results, debug toggles) are kept.
+ */
+export function loadLevel(n) {
+  const level = getLevel(n);
+  validateLevel(n, level);
+
+  GameState.level = n;
+  GameState.levelConfig = level;
+  GameState.timer = level.timer;
+  GameState.timerMax = level.timer;
+  GameState.requiredMature = level.requiredMature;
+
+  resetResources(level.resources);
+  GameState.entities = buildScene(level);
+  GameState.switches = level.switches.map((data) => ({ ...data, on: data.startsOn }));
+
+  GameState.levelScore = createLevelScore(); // replaying a level discards its unbanked points
+  refreshScore();
+
+  GameState.nearbyPot = null;
+  GameState.nearTank = false;
+  GameState.fillingCanister = false;
+  GameState.particles.length = 0;
+  GameState.popups.length = 0;
+  GameState.feedback.lastAction = null;
+  GameState.feedback.click = null;
+}
+
+// ---------- Scene building ----------
 /** Evenly spaced row of slot positions centered on `centerX`. */
 export function slotRow({ count, centerX, spacing, y = FLOOR_Y }) {
   const start = centerX - ((count - 1) * spacing) / 2;
   return Array.from({ length: count }, (_, i) => ({ x: start + i * spacing, y }));
 }
 
-// ---------- Level layouts ----------
-export const LEVEL_LAYOUTS = Object.freeze({
-  1: {
-    name: 'Tutorial Pod',
-    slots: slotRow({ count: 4, centerX: 590, spacing: 110 }),
-    plants: [SEED, SPROUT, GROWING, MATURE],
-    tank: { x: 50 },
-    player: { x: 180 },
-    lamp: { y: 140, angle: 0 }, // pivot height; starting aim in degrees (+ = right)
-    // Overrides for config.js RESOURCE_RULES:
-    // { water: { max, start }, light: { max, start }, canister: { capacity, start } }
-    resources: { water: { max: 250, start: 250 } }, // tutorial: a little extra water
-  },
-  2: {
-    name: 'Rationed Bay',
-    slots: slotRow({ count: 6, centerX: 590, spacing: 92 }),
-    plants: [SEED, SPROUT, { stage: GROWING, hydration: 10 }, MATURE, null, { stage: WILTED, progress: 100 }],
-    tank: { x: 50 },
-    player: { x: 180 },
-    lamp: { y: 140, angle: 0 },
-    resources: {}, // defaults for now; the strict Level 2 cap comes with its own phase
-  },
-});
-
-export function getLayout(level) {
-  const layout = LEVEL_LAYOUTS[level];
-  if (!layout) throw new Error(`[levels] No layout for level ${level}`);
-  return layout;
+function slotPositions(level) {
+  return level.slots
+    ? level.slots.map((slot) => ({ x: slot.x, y: slot.y ?? FLOOR_Y }))
+    : slotRow(level.pots);
 }
 
 /**
- * Build every sprite for `level`.
+ * Build every sprite for a level from its data.
  * @returns {{ slots: object[], pots: PlantPot[], player: Player, tank: WaterTank, lamp: Lamp }}
  */
 export function buildScene(level) {
-  const layout = getLayout(level);
-  validateSlots(level, layout.slots);
-
-  const slots = layout.slots.map((pos, index) => {
-    const plantConfig = layout.plants[index] ?? null;
+  const slots = slotPositions(level).map((pos, index) => {
+    const plantConfig = level.plants?.[index] === undefined ? PLANT_STAGES.SEED : level.plants[index];
     const pot = plantConfig === null
       ? null
       : new PlantPot(pos.x - POT_WIDTH / 2, pos.y - POT_HEIGHT, { plant: createPlant(plantConfig) });
@@ -70,19 +143,17 @@ export function buildScene(level) {
     return { index, x: pos.x, y: pos.y, pot };
   });
 
-  // One aimable lamp hanging over the middle of the slot row. Its narrow beam
-  // lights only part of the row, so the player has to swing it between plants.
+  // One aimable lamp over the middle of the row; its narrow beam lights only part of it.
   const xs = slots.map((slot) => slot.x);
-  const rowCenter = (Math.min(...xs) + Math.max(...xs)) / 2;
-  const lamp = new Lamp(rowCenter, layout.lamp.y, {
+  const lamp = new Lamp((Math.min(...xs) + Math.max(...xs)) / 2, level.lamp.y, {
     cordTop: CEILING_Y,
-    angle: (layout.lamp.angle ?? 0) * (Math.PI / 180),
+    angle: (level.lamp.angle ?? 0) * (Math.PI / 180),
     tuning: CONFIG.lamp,
   });
 
-  const tank = new WaterTank(layout.tank.x, 0, { level: 1 }); // gauge follows the reserve each frame
+  const tank = new WaterTank(level.tank.x, 0, { level: 1 }); // gauge follows the supply each frame
   tank.y = FLOOR_Y - tank.h;
-  const player = new Player(layout.player.x, 0);
+  const player = new Player(level.player.x, 0);
   player.y = FLOOR_Y - player.h;
 
   return {
@@ -99,19 +170,45 @@ function createPlant(config) {
   return new Plant(typeof config === 'string' ? { stage: config } : config);
 }
 
-/** Catch layout mistakes early: wrong count, overlapping pots, slots outside the room. */
-function validateSlots(level, slots) {
-  const { min, max } = SLOT_COUNT_RANGE;
-  if (slots.length < min || slots.length > max) {
-    console.warn(`[levels] Level ${level} has ${slots.length} slots; expected ${min}-${max}`);
+// ---------- Validation ----------
+/** Catch data mistakes early with clear console warnings. */
+export function validateLevel(n, level) {
+  const warn = (message) => console.warn(`[levels] Level ${n}: ${message}`);
+  const slots = slotPositions(level);
+  const plantCount = slots.filter((_, i) => level.plants?.[i] !== null).length;
+
+  if (!(level.timer > 0)) warn(`timer must be positive (got ${level.timer})`);
+  if (!(level.requiredMature >= 1 && level.requiredMature <= plantCount)) {
+    warn(`requiredMature ${level.requiredMature} must be between 1 and the ${plantCount} planted pots`);
   }
+  for (const [pool, { max, start, capacity }] of Object.entries(level.resources ?? {})) {
+    const cap = max ?? capacity;
+    if (start > cap) warn(`${pool} starts at ${start}, above its cap ${cap}`);
+  }
+  validateSlots(n, slots, warn);
+}
+
+function validateSlots(n, slots, warn) {
+  const { min, max } = SLOT_COUNT_RANGE;
+  if (slots.length < min || slots.length > max) warn(`${slots.length} pots; expected ${min}-${max}`);
+
   const sorted = [...slots].sort((a, b) => a.x - b.x);
   sorted.forEach((slot, i) => {
     if (slot.x - POT_WIDTH / 2 < PLAY_AREA.left || slot.x + POT_WIDTH / 2 > PLAY_AREA.right) {
-      console.warn(`[levels] Level ${level} slot at x=${slot.x} is outside the play area`);
+      warn(`pot at x=${slot.x} is outside the play area`);
     }
     if (i > 0 && slot.x - sorted[i - 1].x < POT_WIDTH) {
-      console.warn(`[levels] Level ${level} slots at x=${sorted[i - 1].x} and x=${slot.x} overlap`);
+      warn(`pots at x=${sorted[i - 1].x} and x=${slot.x} overlap`);
     }
   });
+}
+
+// ---------- Helpers ----------
+/** Freeze nested level data so a running level can never edit the template. */
+function deepFreeze(value) {
+  if (value && typeof value === 'object') {
+    Object.values(value).forEach(deepFreeze);
+    Object.freeze(value);
+  }
+  return value;
 }

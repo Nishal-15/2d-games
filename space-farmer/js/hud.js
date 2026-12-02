@@ -8,8 +8,8 @@
  * Every bar uses the same green / yellow / red thresholds (palette.js).
  * Pure drawing: reads GameState, never changes it.
  */
-import { WIDTH, TOTAL_LEVELS, CONFIG } from './config.js';
-import { getLayout } from './levels.js';
+import { WIDTH, CONFIG } from './config.js';
+import { TOTAL_LEVELS } from './levels.js';
 import { CONDITIONS } from './growth.js';
 import { THRESHOLD_COLORS, thresholdColor, CONDITION_INFO, SEVERITY_COLORS, STAGE_COLORS } from './palette.js';
 
@@ -81,7 +81,7 @@ function drawResourcePanel(ctx, state) {
 
 // ---------- Top-center: level ----------
 function drawLevelBadge(ctx, state) {
-  const name = getLayout(state.level).name;
+  const name = state.levelConfig.name;
   const text = `LEVEL ${state.level}/${TOTAL_LEVELS}  ·  ${name.toUpperCase()}`;
   ctx.font = `bold 13px ${FONT}`;
   const w = ctx.measureText(text).width + 28;
@@ -109,13 +109,15 @@ function drawStatusPanel(ctx, state) {
   drawScore(ctx, state.score, x + w - PANEL_PAD, y + 22);
 
   // Thin timer bar under the clock.
-  const timeRatio = ratio({ amount: state.timer, max: CONFIG.levelStart.timer });
+  const timeRatio = ratio({ amount: state.timer, max: state.timerMax });
   drawBar(ctx, x + PANEL_PAD, y + 38, w - PANEL_PAD * 2, 3, timeRatio, thresholdColor(timeRatio, TIMER_THRESHOLDS));
 
   drawLabel(ctx, 'PLANTS', x + PANEL_PAD, y + 52, 9);
+  // Goal: mature plants needed this level (green once reached).
   const matureCount = pots.filter((slot) => slot.pot?.plant.isMature).length;
-  const plantCount = pots.filter((slot) => slot.pot).length;
-  drawValue(ctx, `${matureCount}/${plantCount} ripe`, x + w - PANEL_PAD, y + 52, 9);
+  const goalMet = matureCount >= state.requiredMature;
+  drawValue(ctx, `${matureCount}/${state.requiredMature} ripe needed`, x + w - PANEL_PAD, y + 52, 9,
+    goalMet ? THRESHOLD_COLORS.green : STYLE.value);
 
   pots.forEach((slot, i) => drawPlantRow(ctx, slot, x + PANEL_PAD, y + 66 + i * rowH, w - PANEL_PAD * 2, state.animTime));
 }
@@ -123,7 +125,7 @@ function drawStatusPanel(ctx, state) {
 function drawTimer(ctx, state, x, y) {
   const seconds = Math.max(0, Math.ceil(state.timer));
   const text = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-  const timeRatio = state.timer / CONFIG.levelStart.timer;
+  const timeRatio = state.timer / state.timerMax;
   const urgent = state.timer <= TIMER_BLINK_BELOW;
   const hidden = urgent && Math.sin(state.animTime * 10) < -0.3;
 
@@ -210,11 +212,11 @@ function drawLabel(ctx, text, x, y, size = 11) {
   ctx.fillText(text, x, y);
 }
 
-function drawValue(ctx, text, right, y, size = 11) {
+function drawValue(ctx, text, right, y, size = 11, color = STYLE.value) {
   ctx.font = `${size}px ${MONO}`;
   ctx.textAlign = 'right';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = STYLE.value;
+  ctx.fillStyle = color;
   ctx.fillText(text, right, y);
 }
 

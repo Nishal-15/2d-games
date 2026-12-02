@@ -95,15 +95,9 @@ export const SCORE_RULES = Object.freeze({
   wiltPenalty: 50,         // points lost for each plant that wilts and dies
 });
 
-// ---------- Levels ----------
-export const TOTAL_LEVELS = 2;
+// Per-level setup (timer, pots, starting resources, caps, goal, switches) lives in levels.js.
 
-// Placeholder starting values; per-level tuning moves to levels.js later.
-export const LEVEL_START = Object.freeze({
-  timer: 120, // seconds
-});
-
-// ---------- Resources (defaults; levels.js may override max/start/capacity) ----------
+// ---------- Resources (defaults; each level in levels.js sets its own max/start/capacity) ----------
 export const RESOURCE_RULES = Object.freeze({
   water: {            // station tank supply (the global water pool)
     max: 200,
@@ -140,7 +134,6 @@ export const CONFIG = Object.freeze({
   plant: PLANT_RULES,
   resources: RESOURCE_RULES,
   interactionRadius: INTERACTION_RADIUS,
-  levelStart: LEVEL_START,
   fpsCap: FPS_CAP,
 });
 

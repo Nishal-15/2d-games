@@ -1,10 +1,9 @@
 /**
  * state.js — the central GameState object and the state machine around it.
  * Every module reads and writes game data here; nothing keeps its own copy.
+ * Level setup lives in levels.js (loadLevel), which fills in the per-level fields.
  */
-import { TOTAL_LEVELS, LEVEL_START } from './config.js';
-import { buildScene, getLayout } from './levels.js';
-import { resources, resetResources } from './resources.js';
+import { resources } from './resources.js';
 import { createLevelScore, levelTotal, scoreEndBonuses } from './scoring.js';
 
 // ---------- States ----------
@@ -37,29 +36,33 @@ export const GameState = {
   stateTime: 0,   // seconds spent in the current state
   animTime: 0,    // seconds of unpaused time, drives background animation
 
-  level: 1,       // 1-based level number
-  score: 0,       // run total shown on the HUD = bankedScore + this level's running total
-  bankedScore: 0, // total from levels already completed this run
-  levelScore: createLevelScore(), // this level's breakdown (scoring.js)
+  // Run-wide (kept across levels; reset by resetRun)
+  score: 0,         // HUD total = bankedScore + this level's running total
+  bankedScore: 0,   // total from levels already completed this run
   levelResults: [], // [{ level, ...levelScore, total }] for each completed level
-  timer: 0,       // seconds remaining in the current level
 
-  // { water, light, canister } — owned by resources.js (same object).
-  resources,
-
-  entities: null, // { slots, pots, player, tank, lamp } — built per level by levels.js
-  nearbyPot: null, // pot within the player's interaction radius (closest), or null
-  nearTank: false, // player is close enough to use the water dispenser
+  // Per level (all reset by levels.js loadLevel)
+  level: 1,            // 1-based level number
+  levelConfig: null,   // the LEVELS[n] data this level was built from (read-only)
+  timer: 0,            // seconds remaining
+  timerMax: 0,         // seconds at the start of the level
+  requiredMature: 0,   // mature plants needed to clear the level
+  levelScore: createLevelScore(), // this level's breakdown (scoring.js)
+  resources,           // { water, light, canister } — owned by resources.js (same object)
+  entities: null,      // { slots, pots, player, tank, lamp }
+  switches: [],        // environmental switches: { id, type, label, x, startsOn, on }
+  nearbyPot: null,     // pot within the player's interaction radius (closest), or null
+  nearTank: false,     // player is close enough to use the water dispenser
   fillingCanister: false, // dispenser is currently filling the carried canister
-  particles: [],          // visual-only droplets/splashes (particles.js)
-  popups: [],             // visual-only floating score text (popups.js)
+  particles: [],       // visual-only droplets/splashes (particles.js)
+  popups: [],          // visual-only floating score text (popups.js)
 
   debug: {
     show: false,         // FPS + state inspector overlay (F)
     showHitboxes: false, // collision boxes, play area and interaction radius (H)
   },
 
-  // Visual feedback for input until real gameplay consumes it.
+  // Last-action message and click ripple.
   feedback: {
     lastAction: null, // { label, at } — at = animTime when it happened
     click: null,      // { x, y, at }
@@ -82,13 +85,7 @@ export function setState(next) {
   return true;
 }
 
-/** Reset everything for a brand-new run, starting at level 1. */
-export function resetRun() {
-  GameState.bankedScore = 0;
-  GameState.levelResults = [];
-  loadLevel(1);
-}
-
+// ---------- Score ----------
 /** Recompute the HUD score after any change to the level breakdown. */
 export function refreshScore() {
   GameState.score = GameState.bankedScore + levelTotal(GameState.levelScore);
@@ -99,9 +96,9 @@ export function refreshScore() {
  * @returns {object} the stored level result
  */
 export function finishLevelScore() {
-  const { levelScore, resources } = GameState;
+  const { levelScore, resources: pools } = GameState;
   scoreEndBonuses(levelScore, {
-    waterLeft: resources.water.amount + resources.canister.amount,
+    waterLeft: pools.water.amount + pools.canister.amount,
     timeLeft: GameState.timer,
   });
   refreshScore();
@@ -111,23 +108,7 @@ export function finishLevelScore() {
   return result;
 }
 
-/** Load the starting values for `level`. */
-export function loadLevel(level) {
-  GameState.level = level;
-  GameState.timer = LEVEL_START.timer;
-  resetResources(getLayout(level).resources);
-  GameState.entities = buildScene(level);
-  GameState.nearbyPot = null;
-  GameState.nearTank = false;
-  GameState.fillingCanister = false;
-  GameState.particles.length = 0;
-  GameState.popups.length = 0;
-  GameState.levelScore = createLevelScore(); // replaying a level discards its unbanked points
-  refreshScore();
-  GameState.feedback.lastAction = null;
-  GameState.feedback.click = null;
-}
-
+// ---------- Entity queries ----------
 /** All world sprites in back-to-front draw order (lamp last so its light overlays the plants). */
 export function getDrawList(state = GameState) {
   const entities = state.entities;
@@ -138,8 +119,4 @@ export function getDrawList(state = GameState) {
 /** Sprites that block the player. */
 export function getObstacles(state = GameState) {
   return getDrawList(state).filter((sprite) => sprite.solid);
-}
-
-export function isFinalLevel() {
-  return GameState.level >= TOTAL_LEVELS;
 }

@@ -604,6 +604,8 @@ export function drawDebugPanel(ctx, state, fps, inputView) {
     ...playerDebugRows(state.entities?.player),
     `near   ${describePotForDebug(state.nearbyPot)}`,
     `lamp   ${describeLampForDebug(state.entities?.lamp)}`,
+    `goal   ${state.requiredMature} mature  ·  ${Math.round(state.timerMax)}s`,
+    `switch ${state.switches.map((s) => `${s.id}:${s.on ? 'on' : 'off'}`).join(' ') || '-'}`,
     `mouse  ${Math.round(pointer.x)}, ${Math.round(pointer.y)}${pointer.down ? ' [down]' : ''}`,
     `keys   ${heldCodes.join(' ') || '-'}`,
   ];
