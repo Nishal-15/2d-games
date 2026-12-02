@@ -188,7 +188,8 @@ export const ACTIONS = Object.freeze({
   restart: ['KeyR'],
   pause: ['KeyP', 'Escape'],
   confirm: ['Enter'],
-  menu: ['Escape', 'KeyM'], // result screens: back to the main menu
+  menu: ['Escape'],         // menus / result screens: back to the main menu
+  instructions: ['KeyI'],   // title menu: open Instructions
   toggleDebug: ['KeyF'],
   toggleHitboxes: ['KeyH'],
   // Temporary debug shortcuts until real win/lose rules exist.

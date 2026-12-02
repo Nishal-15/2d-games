@@ -27,29 +27,6 @@ const COLORS = {
   bad: '#ff6b6b',
 };
 
-// ---------- Background ----------
-// Star positions are generated once so they don't flicker between frames.
-const STAR_COUNT = 90;
-const stars = Array.from({ length: STAR_COUNT }, () => ({
-  x: Math.random() * WIDTH,
-  y: Math.random() * HEIGHT,
-  size: Math.random() * 1.5 + 0.5,
-  phase: Math.random() * Math.PI * 2,
-}));
-
-function drawStarfield(ctx, time) {
-  ctx.fillStyle = COLORS.space;
-  ctx.fillRect(0, 0, WIDTH, HEIGHT);
-
-  for (const star of stars) {
-    // Gentle twinkle: alpha oscillates per star. Freezes while paused (animTime stops).
-    ctx.globalAlpha = 0.5 + 0.5 * Math.sin(time * 2 + star.phase);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(star.x, star.y, star.size, star.size);
-  }
-  ctx.globalAlpha = 1;
-}
-
 // ---------- Text helpers ----------
 function centeredText(ctx, text, y, { size = 18, color = COLORS.text, bold = false, glow = null } = {}) {
   ctx.textAlign = 'center';
@@ -66,41 +43,6 @@ function centeredText(ctx, text, y, { size = 18, color = COLORS.text, bold = fal
 
 function hint(ctx, text) {
   centeredText(ctx, text, HEIGHT - 30, { size: 14, color: COLORS.hint });
-}
-
-/** Shared layout for simple full-screen message screens. */
-function messageScreen(ctx, state, { title, titleColor, glow, lines, footer }) {
-  drawStarfield(ctx, state.animTime);
-  centeredText(ctx, title, HEIGHT / 2 - 50, { size: 52, bold: true, color: titleColor, glow });
-  lines.forEach((line, i) => {
-    centeredText(ctx, line, HEIGHT / 2 + 10 + i * 28, { color: COLORS.subtle });
-  });
-  hint(ctx, footer);
-}
-
-// ---------- Screens ----------
-export function drawMenu(ctx, state) {
-  messageScreen(ctx, state, {
-    title: 'Space Farmer',
-    titleColor: COLORS.title,
-    glow: COLORS.glow,
-    lines: ['Grow plants under limited light and water', '', 'Press Enter or click to start'],
-    footer: 'Enter / Space / Click: start   ·   F: debug',
-  });
-}
-
-export function drawTutorialIntro(ctx, state) {
-  messageScreen(ctx, state, {
-    title: 'Level 1 — Tutorial',
-    titleColor: COLORS.title,
-    glow: COLORS.glow,
-    lines: [
-      'Your greenhouse pod has limited water and light.',
-      'Follow the steps at the top of the screen: the green arrow shows where to go.',
-      `Goal: grow all ${state.levelConfig?.requiredMature ?? 3} plants to MATURE.`,
-    ],
-    footer: 'Enter / Space / Click: begin',
-  });
 }
 
 /** Play screen: station backdrop, slot pads, then world sprites. */

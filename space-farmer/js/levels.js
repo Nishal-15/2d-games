@@ -3,7 +3,8 @@
  * the whole level from that data.
  *
  * A level entry:
- *   name            shown on the HUD
+ *   name            shown on the HUD and the level briefing
+ *   intro           briefing lines shown before the level starts
  *   timer           seconds on the countdown
  *   tutorial        true to run the step-by-step guide (tutorial.js)
  *   requiredMature  mature plants needed to clear the level (the win condition)
@@ -40,6 +41,10 @@ export const SLOT_COUNT_RANGE = Object.freeze({ min: 2, max: 6 });
 export const LEVELS = deepFreeze({
   1: {
     name: 'Tutorial Pod',
+    intro: [
+      'Your greenhouse pod has limited water and light.',
+      'Follow the steps at the top of the screen: the green arrow shows where to go next.',
+    ],
     tutorial: true,         // step-by-step guide (tutorial.js)
     timer: 300,             // long timer: 5 minutes
     requiredMature: 3,      // win = every plant MATURE
@@ -56,6 +61,11 @@ export const LEVELS = deepFreeze({
   },
   2: {
     name: 'Rationed Bay',
+    intro: [
+      'Water is hard-capped here: no recycler, so every pour counts.',
+      'Pull the wall levers with E: Heater for ❄ plants (drains the battery), Vent against over-watering, Shield against solar flares (it also blocks sunlight).',
+      'Debris breaks in through the right wall. Stand in its path to protect the marked plant.',
+    ],
     timer: 240,             // shorter than the tutorial's 300
     requiredMature: 4,      // win = 4 of the 5 plants MATURE
     pots: { count: 5, centerX: 650, spacing: 96 },

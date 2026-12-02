@@ -13,6 +13,7 @@ import { TOTAL_LEVELS } from './levels.js';
 import { TUTORIAL_STEPS, currentStep, isStepCompleting } from './tutorial.js';
 import { FLARE_PHASES, secondsToFlare } from './environment.js';
 import { secondsToDebris } from './debris.js';
+import { drawButton, isPointerOver } from './buttons.js';
 import { CONDITIONS } from './growth.js';
 import { THRESHOLD_COLORS, thresholdColor, CONDITION_INFO, SEVERITY_COLORS, STAGE_COLORS } from './palette.js';
 
@@ -39,9 +40,33 @@ const TIMER_BLINK_BELOW = 10; // seconds
 
 const STAGE_SHORT = { SEED: 'SEED', SPROUT: 'SPRT', GROWING: 'GROW', MATURE: 'RIPE', WILTED: 'DEAD' };
 
-export function drawHUD(ctx, state) {
+// ---------- HUD buttons (top-right, in the ceiling band) ----------
+const HUD_BUTTON = { w: 116, h: 22, y: 7 };
+
+/** Clickable HUD buttons during play. Also used by game.js for click handling. */
+export function getHudButtons() {
+  return [
+    {
+      id: 'restart',
+      label: '⟲ Restart',
+      keyHint: 'R',
+      action: 'restart',
+      primary: false,
+      rect: { x: WIDTH - MARGIN - HUD_BUTTON.w, y: HUD_BUTTON.y, w: HUD_BUTTON.w, h: HUD_BUTTON.h },
+    },
+  ];
+}
+
+function drawHudButtons(ctx, pointer) {
+  for (const button of getHudButtons()) {
+    drawButton(ctx, button, isPointerOver(button, pointer), { compact: true });
+  }
+}
+
+export function drawHUD(ctx, state, pointer = null) {
   if (!state.entities) return;
   ctx.save();
+  drawHudButtons(ctx, pointer);
   drawResourcePanel(ctx, state);
   drawLevelBadge(ctx, state);
   drawStatusPanel(ctx, state);

@@ -9,6 +9,7 @@ import { WIDTH, HEIGHT } from './config.js';
 import { STATES } from './state.js';
 import { breakdownRows, levelTotal } from './scoring.js';
 import { formatPoints } from './popups.js';
+import { rowOfButtons, drawButton, isPointerOver } from './buttons.js';
 
 const FONT = 'system-ui, sans-serif';
 const MONO = 'ui-monospace, Consolas, monospace';
@@ -41,15 +42,13 @@ const COLORS = {
  * @returns {Array<{ id, label, keyHint, action, primary, rect }>}
  */
 export function getResultButtons(state) {
-  const defs = buttonDefs(state);
-  const totalW = defs.length * BUTTON.w + (defs.length - 1) * BUTTON.gap;
-  const startX = WIDTH / 2 - totalW / 2;
-  const y = PANEL.y + PANEL.h - BUTTON.h - BUTTON.bottomPad;
-  return defs.map((def, i) => ({
-    ...def,
-    primary: i === 0,
-    rect: { x: startX + i * (BUTTON.w + BUTTON.gap), y, w: BUTTON.w, h: BUTTON.h },
-  }));
+  return rowOfButtons(buttonDefs(state), {
+    centerX: WIDTH / 2,
+    y: PANEL.y + PANEL.h - BUTTON.h - BUTTON.bottomPad,
+    w: BUTTON.w,
+    h: BUTTON.h,
+    gap: BUTTON.gap,
+  });
 }
 
 function buttonDefs(state) {
@@ -74,10 +73,6 @@ function buttonDefs(state) {
     default:
       return [];
   }
-}
-
-export function buttonAt(buttons, x, y) {
-  return buttons.find(({ rect }) => x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h) ?? null;
 }
 
 // ---------- Drawing ----------
@@ -185,30 +180,7 @@ function totalRow(ctx, label, points, top, x, w, color, size = 15) {
 }
 
 function drawButtons(ctx, buttons, pointer) {
-  for (const button of buttons) {
-    const { x, y, w, h } = button.rect;
-    const hover = pointer?.over && pointer.x >= x && pointer.x <= x + w && pointer.y >= y && pointer.y <= y + h;
-    const fill = button.primary ? COLORS.good : 'rgba(255, 255, 255, 0.06)';
-
-    ctx.save();
-    ctx.shadowColor = COLORS.good;
-    ctx.shadowBlur = hover ? 16 : 0;
-    ctx.fillStyle = hover && !button.primary ? 'rgba(255, 255, 255, 0.14)' : fill;
-    ctx.globalAlpha = hover && button.primary ? 1 : button.primary ? 0.9 : 1;
-    ctx.strokeStyle = button.primary ? COLORS.good : COLORS.edge;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.roundRect(x, y, w, h, 8);
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
-
-    const labelColor = button.primary ? '#0a0c1f' : COLORS.text;
-    text(ctx, button.label, x + w / 2, y + h / 2 - 5, { size: 15, bold: true, color: labelColor });
-    text(ctx, button.keyHint, x + w / 2, y + h / 2 + 11, {
-      size: 10, color: button.primary ? 'rgba(10, 12, 31, 0.7)' : COLORS.dim, mono: true,
-    });
-  }
+  for (const button of buttons) drawButton(ctx, button, isPointerOver(button, pointer));
 }
 
 // ---------- Helpers ----------

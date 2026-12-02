@@ -9,7 +9,8 @@ import { createLevelScore, levelTotal, scoreEndBonuses } from './scoring.js';
 // ---------- States ----------
 export const STATES = Object.freeze({
   MENU: 'MENU',
-  TUTORIAL_INTRO: 'TUTORIAL_INTRO',
+  INSTRUCTIONS: 'INSTRUCTIONS',
+  TUTORIAL_INTRO: 'TUTORIAL_INTRO', // briefing shown before each level
   PLAYING: 'PLAYING',
   PAUSED: 'PAUSED',
   LEVEL_COMPLETE: 'LEVEL_COMPLETE',
@@ -19,12 +20,14 @@ export const STATES = Object.freeze({
 
 // Allowed moves between states. Anything else is a bug and is rejected.
 const TRANSITIONS = Object.freeze({
-  [STATES.MENU]: [STATES.TUTORIAL_INTRO],
+  [STATES.MENU]: [STATES.TUTORIAL_INTRO, STATES.INSTRUCTIONS],
+  [STATES.INSTRUCTIONS]: [STATES.MENU],
   [STATES.TUTORIAL_INTRO]: [STATES.PLAYING, STATES.MENU],
   // PLAYING -> PLAYING re-enters the state (restart level).
   [STATES.PLAYING]: [STATES.PLAYING, STATES.PAUSED, STATES.LEVEL_COMPLETE, STATES.WIN, STATES.LOSE],
   [STATES.PAUSED]: [STATES.PLAYING, STATES.MENU],
-  [STATES.LEVEL_COMPLETE]: [STATES.PLAYING, STATES.MENU],
+  // LEVEL_COMPLETE -> TUTORIAL_INTRO = next level's briefing; -> PLAYING = replay
+  [STATES.LEVEL_COMPLETE]: [STATES.PLAYING, STATES.MENU, STATES.TUTORIAL_INTRO],
   [STATES.WIN]: [STATES.MENU, STATES.TUTORIAL_INTRO, STATES.PLAYING], // PLAYING = replay final level
   [STATES.LOSE]: [STATES.MENU, STATES.PLAYING],
 });
@@ -35,6 +38,7 @@ export const GameState = {
   previous: null,
   stateTime: 0,   // seconds spent in the current state
   animTime: 0,    // seconds of unpaused time, drives background animation
+  menuIndex: 0,   // keyboard-selected button on menu screens
 
   // Run-wide (kept across levels; reset by resetRun)
   score: 0,         // HUD total = bankedScore + this level's running total
@@ -88,6 +92,7 @@ export function setState(next) {
   GameState.previous = from;
   GameState.current = next;
   GameState.stateTime = 0;
+  GameState.menuIndex = 0;
   return true;
 }
 

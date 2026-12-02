@@ -4,9 +4,11 @@
  * routes update/render by GameState.current.
  */
 import { WIDTH, HEIGHT, RESOURCE_RULES, PLANT_RULES, CONFIG } from './config.js';
-import { drawHUD } from './hud.js';
+import { drawHUD, getHudButtons } from './hud.js';
 import { evaluateOutcome } from './outcome.js';
-import { getResultButtons, buttonAt, drawResultScreen } from './results.js';
+import { getResultButtons, drawResultScreen } from './results.js';
+import { getMenuButtons, drawTitleMenu, drawInstructions, drawLevelIntro } from './menus.js';
+import { buttonAt } from './buttons.js';
 import { STAT_MAX } from './plant.js';
 import { createLoop } from './loop.js';
 import * as input from './input.js';
@@ -45,8 +47,9 @@ function update(dt) {
 
   switch (GameState.current) {
     case STATES.MENU:
+    case STATES.INSTRUCTIONS:
     case STATES.TUTORIAL_INTRO:
-      if (confirmPressed()) advanceScreen();
+      handleMenuInput();
       break;
     case STATES.LEVEL_COMPLETE:
     case STATES.WIN:
@@ -57,10 +60,66 @@ function update(dt) {
       updatePlaying(dt);
       break;
     case STATES.PAUSED:
+      handleHudClick();
       break;
   }
 
   input.endFrame(); // "just pressed" edges last exactly one update
+}
+
+// ---------- Menus (title, instructions, level briefing) ----------
+/**
+ * Mouse: hover selects, click activates. Keyboard: W/S/A/D or arrows move the
+ * selection, Enter activates it; I opens Instructions; Esc goes back.
+ */
+function handleMenuInput() {
+  const buttons = getMenuButtons(GameState);
+  if (buttons.length === 0) return;
+
+  const hovered = input.pointer.over ? buttonAt(buttons, input.pointer.x, input.pointer.y) : null;
+  if (hovered) GameState.menuIndex = buttons.indexOf(hovered);
+
+  const step = Number(input.wasPressed('moveDown') || input.wasPressed('moveRight'))
+    - Number(input.wasPressed('moveUp') || input.wasPressed('moveLeft'));
+  if (step !== 0) GameState.menuIndex = (GameState.menuIndex + step + buttons.length) % buttons.length;
+
+  let chosen = null;
+  if (input.pointer.pressed && hovered) chosen = hovered;
+  else if (input.wasPressed('confirm')) chosen = buttons[GameState.menuIndex];
+  else if (input.wasPressed('instructions') && GameState.current === STATES.MENU) chosen = buttons.find((b) => b.action === 'instructions');
+  else if (input.wasPressed('menu') && GameState.current !== STATES.MENU) chosen = buttons.find((b) => b.action === 'back' || b.action === 'menu');
+  if (chosen) runMenuAction(chosen.action);
+}
+
+function runMenuAction(action) {
+  switch (action) {
+    case 'start':
+      resetRun();
+      setState(STATES.TUTORIAL_INTRO);
+      break;
+    case 'instructions':
+      setState(STATES.INSTRUCTIONS);
+      break;
+    case 'back':
+    case 'menu':
+      setState(STATES.MENU);
+      break;
+    case 'begin':
+      setState(STATES.PLAYING);
+      break;
+  }
+}
+
+/**
+ * Clicks on the HUD buttons (Restart). Returns true if a click was used,
+ * so it isn't also treated as a lamp-aim click.
+ */
+function handleHudClick() {
+  if (!input.pointer.pressed) return false;
+  const button = buttonAt(getHudButtons(), input.pointer.x, input.pointer.y);
+  if (!button) return false;
+  if (button.action === 'restart') restartLevel();
+  return true;
 }
 
 /** Keys that work on every screen (result screens handle R themselves, via their buttons). */
@@ -68,7 +127,9 @@ function handleGlobalInput() {
   if (input.wasPressed('toggleDebug')) GameState.debug.show = !GameState.debug.show;
   if (input.wasPressed('toggleHitboxes')) GameState.debug.showHitboxes = !GameState.debug.showHitboxes;
   if (input.wasPressed('pause')) togglePause();
-  if (input.wasPressed('restart')) restart();
+  if (input.wasPressed('restart') && (GameState.current === STATES.PLAYING || GameState.current === STATES.PAUSED)) {
+    restartLevel();
+  }
 }
 
 // ---------- Result screens ----------
@@ -101,7 +162,7 @@ function runResultAction(action) {
   switch (action) {
     case 'next':
       loadLevel(GameState.level + 1);
-      setState(STATES.PLAYING);
+      setState(STATES.TUTORIAL_INTRO); // briefing for the next level first
       break;
     case 'restart':
       // Replaying a level you already cleared hands its banked points back first.
@@ -124,13 +185,10 @@ function unbankLastLevel() {
   if (last) GameState.bankedScore -= last.total;
 }
 
-/** Enter, Space or a click moves past a message screen. */
-function confirmPressed() {
-  return input.wasPressed('confirm') || input.wasPressed('useTool') || input.pointer.pressed;
-}
-
 function updatePlaying(dt) {
   GameState.timer = Math.max(0, GameState.timer - dt);
+
+  if (handleHudClick()) return; // Restart clicked: the level was rebuilt, skip this frame
 
   const { player, pots, tank, lamp } = GameState.entities;
   player.update(dt, readPlayerControls(), getObstacles());
@@ -485,19 +543,22 @@ function render() {
 
   switch (GameState.current) {
     case STATES.MENU:
-      ui.drawMenu(ctx, GameState);
+      drawTitleMenu(ctx, GameState, inputView.pointer);
+      break;
+    case STATES.INSTRUCTIONS:
+      drawInstructions(ctx, GameState, inputView.pointer);
       break;
     case STATES.TUTORIAL_INTRO:
-      ui.drawTutorialIntro(ctx, GameState);
+      drawLevelIntro(ctx, GameState, inputView.pointer);
       break;
     // Layers: game scene → HUD → (pause overlay) → debug.
     case STATES.PLAYING:
       ui.drawPlaying(ctx, GameState, inputView, sprites);
-      drawHUD(ctx, GameState);
+      drawHUD(ctx, GameState, inputView.pointer);
       break;
     case STATES.PAUSED:
       ui.drawPlaying(ctx, GameState, inputView, sprites); // frozen game underneath
-      drawHUD(ctx, GameState);
+      drawHUD(ctx, GameState, inputView.pointer);
       ui.drawPauseOverlay(ctx);
       break;
     // Result screens: the finished level stays visible, dimmed, behind the panel.
@@ -518,29 +579,20 @@ function render() {
 const loop = createLoop({ update, render });
 
 // ---------- Flow actions ----------
-/** Move on from the menu / tutorial intro. (Result screens use their buttons.) */
-function advanceScreen() {
-  switch (GameState.current) {
-    case STATES.MENU:
-      resetRun();
-      setState(STATES.TUTORIAL_INTRO);
-      break;
-    case STATES.TUTORIAL_INTRO:
-      setState(STATES.PLAYING);
-      break;
-  }
-}
-
 function togglePause() {
   if (GameState.current === STATES.PLAYING) setState(STATES.PAUSED);
   else if (GameState.current === STATES.PAUSED) setState(STATES.PLAYING);
 }
 
-/** R during play: restart the current level (result screens handle R via their buttons). */
-function restart() {
-  if (GameState.current !== STATES.PLAYING && GameState.current !== STATES.PAUSED) return;
+/**
+ * Restart button / R key during play. loadLevel rebuilds the whole level from its
+ * data (entities, resources, timer, hazards, debris schedule, tutorial, score,
+ * effects), and nothing in the game uses setTimeout, so no stale timers survive.
+ */
+function restartLevel() {
   loadLevel(GameState.level);
   setState(STATES.PLAYING);
+  recordAction('Level restarted');
 }
 
 // Auto-pause when the tab is hidden so the player doesn't lose time.
