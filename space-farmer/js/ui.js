@@ -93,7 +93,11 @@ export function drawTutorialIntro(ctx, state) {
     title: 'Level 1 — Tutorial',
     titleColor: COLORS.title,
     glow: COLORS.glow,
-    lines: ['Your greenhouse pod has limited water and light.', 'Learn to share them so every plant matures.'],
+    lines: [
+      'Your greenhouse pod has limited water and light.',
+      'Follow the steps at the top of the screen: the green arrow shows where to go.',
+      `Goal: grow all ${state.levelConfig?.requiredMature ?? 3} plants to MATURE.`,
+    ],
     footer: 'Enter / Space / Click: begin',
   });
 }

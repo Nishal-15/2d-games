@@ -12,6 +12,7 @@ import {
   STATES, GameState, setState, getDrawList, getObstacles, refreshScore, finishLevelScore,
 } from './state.js';
 import { resetRun, loadLevel, isFinalLevel } from './levels.js';
+import { updateTutorial } from './tutorial.js';
 import { scoreStage, scoreWilt, scoreWaste } from './scoring.js';
 import { spawnPopup, updatePopups, formatPoints, POPUP_COLORS } from './popups.js';
 import { findNearestPot, playerNearSprite } from './collision.js';
@@ -87,8 +88,21 @@ function updatePlaying(dt) {
   updateParticles(GameState.particles, dt);
   updatePopups(GameState.popups, dt);
 
+  const finishedStep = updateTutorial(GameState);
+  if (finishedStep) recordAction(`✓ ${finishedStep.title}`);
+
+  if (hasMetGoal()) {
+    completeLevel();
+    return;
+  }
   if (input.wasPressed('debugCompleteLevel')) completeLevel();
   else if (input.wasPressed('debugLose')) loseLevel();
+}
+
+/** Win condition: at least `requiredMature` plants are MATURE (Level 1: all of them). */
+function hasMetGoal() {
+  const mature = GameState.entities.pots.filter((pot) => pot.plant.isMature).length;
+  return mature >= GameState.requiredMature;
 }
 
 // ---------- Lamp aiming ----------
@@ -219,6 +233,7 @@ function pourOn(pot) {
   }
 
   const absorbed = plant.addWater(PLANT_RULES.hydrationPerPour);
+  GameState.stats.pours += 1;
   pot.wateredAt = GameState.animTime; // flashes the hydration bar
   player.startPour(Math.sign(pot.centerX - player.centerX));
   spawnPour(GameState.particles, player.canisterSpout, potSoil(pot), PLANT_RULES);

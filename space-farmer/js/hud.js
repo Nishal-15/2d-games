@@ -10,6 +10,7 @@
  */
 import { WIDTH, CONFIG } from './config.js';
 import { TOTAL_LEVELS } from './levels.js';
+import { TUTORIAL_STEPS, currentStep, isStepCompleting } from './tutorial.js';
 import { CONDITIONS } from './growth.js';
 import { THRESHOLD_COLORS, thresholdColor, CONDITION_INFO, SEVERITY_COLORS, STAGE_COLORS } from './palette.js';
 
@@ -42,7 +43,117 @@ export function drawHUD(ctx, state) {
   drawResourcePanel(ctx, state);
   drawLevelBadge(ctx, state);
   drawStatusPanel(ctx, state);
+  drawTutorial(ctx, state);
   ctx.restore();
+}
+
+// ---------- Tutorial overlay ----------
+const TUTORIAL_PANEL = { w: 420, h: 62, y: 36 };
+const ARROW_COLOR = '#5dffa0';
+
+/** Step panel under the level badge, plus a pulsing arrow and floor ring on the current target. */
+function drawTutorial(ctx, state) {
+  const step = currentStep(state);
+  if (!step) return;
+  const completing = isStepCompleting(state);
+  drawTutorialTarget(ctx, state, completing);
+  drawTutorialPanel(ctx, state, step, completing);
+}
+
+function drawTutorialPanel(ctx, state, step, completing) {
+  const { w, h, y } = TUTORIAL_PANEL;
+  const x = WIDTH / 2 - w / 2;
+  const accent = completing ? THRESHOLD_COLORS.green : '#7dd3ff';
+
+  ctx.save();
+  ctx.shadowColor = accent;
+  ctx.shadowBlur = completing ? 18 : 8;
+  ctx.fillStyle = 'rgba(8, 10, 26, 0.9)';
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 10);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+
+  // Header: step counter + progress dots.
+  const index = state.tutorial.stepIndex;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.font = `bold 10px ${MONO}`;
+  ctx.fillStyle = accent;
+  ctx.fillText(`TUTORIAL · STEP ${index + 1} OF ${TUTORIAL_STEPS.length}`, x + 14, y + 13);
+  TUTORIAL_STEPS.forEach((_, i) => {
+    const done = i < index || (i === index && completing);
+    ctx.fillStyle = done ? THRESHOLD_COLORS.green : i === index ? accent : STYLE.track;
+    ctx.beginPath();
+    ctx.arc(x + w - 16 - (TUTORIAL_STEPS.length - 1 - i) * 13, y + 13, 4, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Instruction (with a tick once done) and hint.
+  ctx.font = `bold 17px ${FONT}`;
+  ctx.fillStyle = completing ? THRESHOLD_COLORS.green : STYLE.value;
+  ctx.fillText(`${completing ? '✓ ' : ''}${step.title}`, x + 14, y + 33);
+
+  ctx.font = `12px ${FONT}`;
+  ctx.fillStyle = STYLE.label;
+  const goal = step.showsGoal ? `  ·  ${countMature(state)}/${state.requiredMature} mature` : '';
+  ctx.fillText(`${step.hint}${goal}`, x + 14, y + 51);
+}
+
+/** Bobbing, pulsing arrow above the target plus a glowing ring on the floor beneath it. */
+function drawTutorialTarget(ctx, state, completing) {
+  const target = state.tutorial.target;
+  if (!target || completing) return;
+
+  const time = state.animTime;
+  const pulse = 0.5 + 0.5 * Math.sin(time * 6);
+  const x = target.centerX;
+  const tipY = target.y - arrowClearance(state, target) + Math.sin(time * 4) * 5;
+
+  ctx.save();
+  // Floor ring.
+  ctx.strokeStyle = ARROW_COLOR;
+  ctx.globalAlpha = 0.35 + 0.45 * pulse;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.ellipse(x, target.y + target.h + 2, target.w / 2 + 8 + pulse * 4, 6 + pulse, 0, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Arrow pointing down at the target.
+  ctx.globalAlpha = 1;
+  ctx.shadowColor = ARROW_COLOR;
+  ctx.shadowBlur = 8 + pulse * 12;
+  ctx.fillStyle = ARROW_COLOR;
+  const scale = 1 + pulse * 0.15;
+  ctx.translate(x, tipY);
+  ctx.scale(scale, scale);
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(-13, -15);
+  ctx.lineTo(-5, -15);
+  ctx.lineTo(-5, -30);
+  ctx.lineTo(5, -30);
+  ctx.lineTo(5, -15);
+  ctx.lineTo(13, -15);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+/**
+ * How far above the target's top edge the arrow tip sits, so it never covers the
+ * E prompt or the plant card that appear when the player is close.
+ */
+function arrowClearance(state, target) {
+  if (target === state.entities.tank) return state.nearTank ? 52 : 12;
+  return state.nearbyPot === target && !state.nearTank ? 142 : 40;
+}
+
+function countMature(state) {
+  return state.entities.pots.filter((pot) => pot.plant.isMature).length;
 }
 
 // ---------- Top-left: water + light energy ----------

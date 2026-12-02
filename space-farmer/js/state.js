@@ -54,6 +54,8 @@ export const GameState = {
   nearbyPot: null,     // pot within the player's interaction radius (closest), or null
   nearTank: false,     // player is close enough to use the water dispenser
   fillingCanister: false, // dispenser is currently filling the carried canister
+  stats: { pours: 0 }, // action counters (the tutorial checks these)
+  tutorial: null,      // { active, stepIndex, target, completedAt } (tutorial.js)
   particles: [],       // visual-only droplets/splashes (particles.js)
   popups: [],          // visual-only floating score text (popups.js)
 

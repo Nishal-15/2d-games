@@ -5,7 +5,8 @@
  * A level entry:
  *   name            shown on the HUD
  *   timer           seconds on the countdown
- *   requiredMature  mature plants needed to clear the level
+ *   tutorial        true to run the step-by-step guide (tutorial.js)
+ *   requiredMature  mature plants needed to clear the level (the win condition)
  *   pots            { count, centerX, spacing }: an evenly spaced row of pot slots
  *                   (or `slots: [{ x }, …]` to place them by hand)
  *   plants          optional per-slot start: stage name, Plant options, or null (empty slot).
@@ -21,24 +22,26 @@ import { FLOOR_Y, CEILING_Y, PLAY_AREA, CONFIG } from './config.js';
 import { GameState, refreshScore } from './state.js';
 import { resetResources } from './resources.js';
 import { createLevelScore } from './scoring.js';
+import { resetTutorial } from './tutorial.js';
 import { Player } from './player.js';
 import { Plant, PLANT_STAGES } from './plant.js';
 import { PlantPot, POT_WIDTH, POT_HEIGHT } from './pot.js';
 import { WaterTank, Lamp } from './equipment.js';
 
-export const SLOT_COUNT_RANGE = Object.freeze({ min: 4, max: 6 });
+export const SLOT_COUNT_RANGE = Object.freeze({ min: 2, max: 6 });
 
 // ---------- Level data ----------
 export const LEVELS = deepFreeze({
   1: {
     name: 'Tutorial Pod',
-    timer: 180,
-    requiredMature: 3,
-    pots: { count: 4, centerX: 590, spacing: 110 },
-    resources: {
-      water: { max: 250, start: 250 },  // generous station tank for learning
-      light: { max: 100, start: 100 },
-      canister: { capacity: 40, start: 0 },
+    tutorial: true,         // step-by-step guide (tutorial.js)
+    timer: 300,             // long timer: 5 minutes
+    requiredMature: 3,      // win = every plant MATURE
+    pots: { count: 3, centerX: 590, spacing: 120 },
+    resources: {            // generous: plenty of water, a bigger battery and canister
+      water: { max: 300, start: 300 },
+      light: { max: 120, start: 120 },
+      canister: { capacity: 50, start: 0 },
     },
     switches: [],
     tank: { x: 50 },
@@ -106,6 +109,8 @@ export function loadLevel(n) {
 
   GameState.levelScore = createLevelScore(); // replaying a level discards its unbanked points
   refreshScore();
+  GameState.stats = { pours: 0 };
+  resetTutorial(GameState, Boolean(level.tutorial));
 
   GameState.nearbyPot = null;
   GameState.nearTank = false;
