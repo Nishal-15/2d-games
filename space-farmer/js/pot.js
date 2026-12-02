@@ -46,6 +46,7 @@ export class PlantPot extends Sprite {
     this.plant = plant;
     this.slotIndex = -1;         // set by levels.js
     this.wateredAt = -Infinity;  // GameState.animTime of the last pour (UI flash)
+    this.lightIntensity = 0;     // lamp light reaching this pot, 0..1 (set by growth.js)
   }
 
   /** With a spritesheet, one frame per stage. */

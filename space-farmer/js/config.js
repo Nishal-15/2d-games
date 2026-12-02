@@ -66,11 +66,24 @@ export const GROWTH_RULES = Object.freeze({
   lowLightFactor: 0.4,
 
   hydrationDecay: 2,      // hydration lost per second (evaporation)
-  lightGain: 15,          // light exposure gained per second while under a lit lamp beam
-  lightDecay: 8,          // light exposure lost per second otherwise
+  // Light exposure moves toward (beam intensity × 100): a plant in a weak or distant
+  // part of the beam levels off lower than one in the bright core.
+  lightGain: 15,          // exposure gained per second while below that target
+  lightDecay: 8,          // exposure lost per second while above it (or in the dark)
 
   wiltAfter: 5,           // N: seconds at 0 hydration before the plant wilts and dies
   matureIsStable: true,   // mature plants stop using water/light (ready to harvest)
+});
+
+// ---------- Aimable grow lamp (angles in degrees, distances in px) ----------
+export const LAMP_RULES = Object.freeze({
+  maxAngle: 60,        // how far the beam can swing either side of straight down
+  coneHalfAngle: 20,   // beam half-width: lights roughly two pots at a time
+  coreFraction: 0.6,   // inner part of the cone at full strength; fades to 0 at the edge
+  aimSpeed: 70,        // degrees per second the motorized head turns
+  refDistance: 250,    // full strength up to this distance from the bulb…
+                       // …then inverse-square falloff: (refDistance / distance)²
+  beamDrawLength: 520, // how far the visible cone is drawn
 });
 
 // ---------- Levels ----------
@@ -113,6 +126,7 @@ export const RESOURCE_RULES = Object.freeze({
 export const CONFIG = Object.freeze({
   player: PLAYER_TUNING,
   growth: GROWTH_RULES,
+  lamp: LAMP_RULES,
   plant: PLANT_RULES,
   resources: RESOURCE_RULES,
   interactionRadius: INTERACTION_RADIUS,
@@ -128,7 +142,9 @@ export const ACTIONS = Object.freeze({
   moveLeft: ['KeyA', 'ArrowLeft'],
   moveRight: ['KeyD', 'ArrowRight'],
   interact: ['KeyE'],
-  useTool: ['Space'],
+  useTool: ['Space'],       // switch the grow lamp on/off
+  aimLeft: ['KeyZ'],        // swing the lamp beam left (hold)
+  aimRight: ['KeyX'],       // swing the lamp beam right (hold)
   restart: ['KeyR'],
   pause: ['KeyP', 'Escape'],
   confirm: ['Enter'],

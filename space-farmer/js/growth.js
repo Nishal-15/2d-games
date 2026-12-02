@@ -2,7 +2,7 @@
  * growth.js — the rules that change plants over time. All numbers come from CONFIG.growth.
  *
  * Every frame, for each living plant:
- *   1. Light exposure rises while the pot is inside a lit lamp beam, and falls otherwise.
+ *   1. Light exposure moves toward the lamp's intensity at the pot (cone + distance falloff).
  *   2. Hydration decays (evaporation).
  *   3. If hydration sits at 0 for `wiltAfter` seconds, the plant wilts and dies (permanent).
  *   4. Growth: only when hydration > minHydration AND light > minLight.
@@ -33,22 +33,25 @@ export function updateGrowth(dt, pots, lamp) {
   for (const pot of pots) {
     const plant = pot.plant;
     if (!plant) continue;
-    const event = updatePlant(plant, dt, isPotLit(pot, lamp));
+    pot.lightIntensity = lightIntensityAt(pot, lamp); // also read by the UI glow
+    const event = updatePlant(plant, dt, pot.lightIntensity);
     if (event) events.push({ pot, ...event });
   }
   return events;
 }
 
-/** A pot is lit when the lamp is on and the pot sits inside the beam's footprint. */
-export function isPotLit(pot, lamp) {
-  return Boolean(lamp?.on) && Math.abs(pot.centerX - lamp.centerX) <= lamp.beamHalfWidth;
+/** Lamp light (0..1) reaching the plant in this pot, measured at the leaves. */
+export function lightIntensityAt(pot, lamp) {
+  if (!lamp) return 0;
+  return lamp.intensityAt(pot.centerX, pot.y + pot.h - 40);
 }
 
 /**
  * One plant, one frame.
+ * @param {number|boolean} light  lamp intensity at the plant, 0..1 (true/false accepted)
  * @returns {null | { type: 'stage', stage: string } | { type: 'wilted' }}
  */
-export function updatePlant(plant, dt, lit, rules = CONFIG.growth) {
+export function updatePlant(plant, dt, light, rules = CONFIG.growth) {
   if (plant.wilted) {
     setCondition(plant, CONDITIONS.DEAD, 0);
     return null;
@@ -58,7 +61,7 @@ export function updatePlant(plant, dt, lit, rules = CONFIG.growth) {
     return null;
   }
 
-  plant.light = clamp(plant.light + (lit ? rules.lightGain : -rules.lightDecay) * dt);
+  updateLightExposure(plant, Number(light), dt, rules);
   plant.hydration = clamp(plant.hydration - rules.hydrationDecay * dt);
 
   if (updateDrying(plant, dt, rules)) {
@@ -101,6 +104,16 @@ export function wiltCountdown(plant, rules = CONFIG.growth) {
 }
 
 // ---------- Helpers ----------
+/**
+ * Exposure moves toward intensity × 100 — rising at lightGain, falling at lightDecay —
+ * so a dimly lit plant settles at a lower level instead of creeping up to 100.
+ */
+function updateLightExposure(plant, intensity, dt, rules) {
+  const target = clamp(intensity * 100);
+  if (plant.light < target) plant.light = Math.min(target, plant.light + rules.lightGain * dt);
+  else plant.light = Math.max(target, plant.light - rules.lightDecay * dt);
+}
+
 /** Tracks time spent at 0 hydration; returns true on the frame the plant wilts. */
 function updateDrying(plant, dt, rules) {
   if (plant.hydration > 0) {

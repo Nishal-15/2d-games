@@ -67,6 +67,7 @@ function updatePlaying(dt) {
 
   const { player, pots, tank, lamp } = GameState.entities;
   player.update(dt, readPlayerControls(), getObstacles());
+  aimLamp(dt, lamp);
   for (const sprite of getDrawList()) {
     if (sprite !== player) sprite.update(dt);
   }
@@ -79,13 +80,22 @@ function updatePlaying(dt) {
   announceGrowthEvents(updateGrowth(dt, pots, lamp));
   updateParticles(GameState.particles, dt);
 
-  if (input.pointer.pressed) {
-    GameState.feedback.click = { x: input.pointer.x, y: input.pointer.y, at: GameState.animTime };
-    recordAction(`Click (${Math.round(input.pointer.x)}, ${Math.round(input.pointer.y)})`);
-  }
 
   if (input.wasPressed('debugCompleteLevel')) completeLevel();
   else if (input.wasPressed('debugLose')) loseLevel();
+}
+
+// ---------- Lamp aiming ----------
+/** Z / X swing the beam while held; a click points it at that spot. */
+function aimLamp(dt, lamp) {
+  const direction = Number(input.isDown('aimRight')) - Number(input.isDown('aimLeft'));
+  if (direction !== 0) lamp.nudge(direction, dt);
+
+  if (input.pointer.pressed) {
+    const { x, y } = input.pointer;
+    lamp.aimAt(x, y);
+    GameState.feedback.click = { x, y, at: GameState.animTime }; // ripple where the beam is headed
+  }
 }
 
 // ---------- Growth ----------

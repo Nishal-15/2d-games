@@ -100,6 +100,7 @@ export function drawPlaying(ctx, state, inputView, sprites) {
   drawStation(ctx, state.animTime);
   drawSlots(ctx, state.entities?.slots ?? []);
   for (const sprite of sprites) sprite.draw(ctx);
+  drawPlantLightGlow(ctx, state.entities?.pots ?? []);
   drawParticles(ctx, state.particles);
   drawPlantStatusDots(ctx, state.entities?.pots ?? [], state.animTime);
   drawHydrationBars(ctx, state.entities?.pots ?? [], state.animTime);
@@ -113,7 +114,7 @@ export function drawPlaying(ctx, state, inputView, sprites) {
   drawClickRipple(ctx, state);
   drawCursor(ctx, inputView.pointer);
 
-  hint(ctx, 'A/D move · W thrust · E fill canister at tank / water pot · Space lamp on/off · R restart · P pause · F debug · H hitboxes');
+  hint(ctx, 'A/D move · W thrust · E fill / water · Space lamp on/off · Z/X or click aim lamp · R restart · P pause · F/H debug');
 }
 
 /**
@@ -175,6 +176,25 @@ function potPrompt(state) {
   else if (!canPourAmount) [label, color] = ['canister empty', COLORS.bad];
 
   return { target: pot, label, color, gap: 30 }; // sits above the hydration bar
+}
+
+// ---------- Lamp light on plants ----------
+/** Warm halo on each plant, as bright as the lamp light actually reaching it. */
+function drawPlantLightGlow(ctx, pots) {
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (const pot of pots) {
+    const intensity = pot.lightIntensity ?? 0;
+    if (intensity <= 0.02 || pot.plant?.wilted) continue;
+    const x = pot.centerX;
+    const y = pot.y + pot.h - 45;
+    const halo = ctx.createRadialGradient(x, y, 2, x, y, 34);
+    halo.addColorStop(0, `rgba(255, 236, 150, ${0.35 * intensity})`);
+    halo.addColorStop(1, 'rgba(255, 236, 150, 0)');
+    ctx.fillStyle = halo;
+    ctx.fillRect(x - 34, y - 34, 68, 68);
+  }
+  ctx.restore();
 }
 
 // ---------- Hydration bars (above every living plant) ----------
@@ -560,6 +580,7 @@ export function drawDebugPanel(ctx, state, fps, inputView) {
     `move   ${move.x.toFixed(2)}, ${move.y.toFixed(2)}`,
     ...playerDebugRows(state.entities?.player),
     `near   ${describePotForDebug(state.nearbyPot)}`,
+    `lamp   ${describeLampForDebug(state.entities?.lamp)}`,
     `mouse  ${Math.round(pointer.x)}, ${Math.round(pointer.y)}${pointer.down ? ' [down]' : ''}`,
     `keys   ${heldCodes.join(' ') || '-'}`,
   ];
@@ -575,6 +596,12 @@ export function drawDebugPanel(ctx, state, fps, inputView) {
     ctx.fillStyle = i === 0 ? fpsColor(fps) : COLORS.text;
     ctx.fillText(row, 16, 20 + i * lineHeight);
   });
+}
+
+function describeLampForDebug(lamp) {
+  if (!lamp) return '-';
+  const deg = (radians) => Math.round((radians * 180) / Math.PI);
+  return `${lamp.on ? 'on ' : 'off'} ${deg(lamp.angle)}° → ${deg(lamp.targetAngle)}°`;
 }
 
 function describePotForDebug(pot) {

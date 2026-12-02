@@ -7,7 +7,7 @@
  * ({ stage, progress, hydration, light }), or null for an empty slot.
  * The current values are a showcase of every stage until growth rules arrive.
  */
-import { FLOOR_Y, CEILING_Y, PLAY_AREA } from './config.js';
+import { FLOOR_Y, CEILING_Y, PLAY_AREA, CONFIG } from './config.js';
 import { Player } from './player.js';
 import { Plant, PLANT_STAGES } from './plant.js';
 import { PlantPot, POT_WIDTH, POT_HEIGHT } from './pot.js';
@@ -16,7 +16,6 @@ import { WaterTank, Lamp } from './equipment.js';
 const { SEED, SPROUT, GROWING, MATURE, WILTED } = PLANT_STAGES;
 
 export const SLOT_COUNT_RANGE = Object.freeze({ min: 4, max: 6 });
-const LAMP_BEAM_MARGIN = 50; // beam reaches this far past the outer slots
 
 /** Evenly spaced row of slot positions centered on `centerX`. */
 export function slotRow({ count, centerX, spacing, y = FLOOR_Y }) {
@@ -31,7 +30,7 @@ export const LEVEL_LAYOUTS = Object.freeze({
     plants: [SEED, SPROUT, GROWING, MATURE],
     tank: { x: 50 },
     player: { x: 180 },
-    lamp: { y: 150 },
+    lamp: { y: 140, angle: 0 }, // pivot height; starting aim in degrees (+ = right)
     // Overrides for config.js RESOURCE_RULES:
     // { water: { max, start }, light: { max, start }, canister: { capacity, start } }
     resources: { water: { max: 250, start: 250 } }, // tutorial: a little extra water
@@ -41,7 +40,7 @@ export const LEVEL_LAYOUTS = Object.freeze({
     plants: [SEED, SPROUT, { stage: GROWING, hydration: 10 }, MATURE, null, { stage: WILTED, progress: 100 }],
     tank: { x: 50 },
     player: { x: 180 },
-    lamp: { y: 150 },
+    lamp: { y: 140, angle: 0 },
     resources: {}, // defaults for now; the strict Level 2 cap comes with its own phase
   },
 });
@@ -69,15 +68,15 @@ export function buildScene(level) {
     return { index, x: pos.x, y: pos.y, pot };
   });
 
-  // One lamp centered over the slot row, wide enough to cover every slot.
+  // One aimable lamp hanging over the middle of the slot row. Its narrow beam
+  // lights only part of the row, so the player has to swing it between plants.
   const xs = slots.map((slot) => slot.x);
-  const rowLeft = Math.min(...xs) - POT_WIDTH / 2;
-  const rowRight = Math.max(...xs) + POT_WIDTH / 2;
-  const lamp = new Lamp(0, layout.lamp.y, {
+  const rowCenter = (Math.min(...xs) + Math.max(...xs)) / 2;
+  const lamp = new Lamp(rowCenter, layout.lamp.y, {
     cordTop: CEILING_Y,
-    beamHalfWidth: (rowRight - rowLeft) / 2 + LAMP_BEAM_MARGIN,
+    angle: (layout.lamp.angle ?? 0) * (Math.PI / 180),
+    tuning: CONFIG.lamp,
   });
-  lamp.x = (rowLeft + rowRight) / 2 - lamp.w / 2;
 
   const tank = new WaterTank(layout.tank.x, 0, { level: 1 }); // gauge follows the reserve each frame
   tank.y = FLOOR_Y - tank.h;

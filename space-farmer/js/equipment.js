@@ -156,25 +156,38 @@ export class WaterTank extends Sprite {
   }
 }
 
-// ---------- Grow lamp ----------
+// ---------- Aimable grow lamp ----------
 const LAMP = {
   cord: '#3a4170',
   shade: '#5a648f',
+  shadeRim: '#7f8bb8',
   bulbOn: '#fff3b0',
   bulbOff: '#444a6b',
   beam: [255, 230, 140], // rgb
+  floorGlow: [255, 225, 120],
 };
-const FLICKER = [1, 0.92, 1, 0.96]; // beam brightness per animation frame
+const FLICKER = [1, 0.94, 1, 0.97]; // beam brightness per animation frame
+const DEG = Math.PI / 180;
+const BULB_OFFSET = 28; // pivot → bulb, along the aim direction
 
 /**
- * Hangs from a ceiling cord. Its bounds cover only the lamp head; the cord and
- * light beam are drawn separately so they stay when an image replaces the head.
+ * A spotlight hanging from a ceiling cord that can be swung left/right.
+ *
+ *   angle 0 = straight down, positive = toward the right (radians).
+ *   The beam is a cone of half-angle `coneHalfAngle`. Inside the inner "core" the
+ *   light is full strength; it fades to 0 at the cone edge. Strength also falls off
+ *   with distance from the bulb (inverse-square, full strength up to `refDistance`).
+ *
+ * Aiming is motorized: aim inputs move `targetAngle`, and the head turns toward it
+ * at `aimSpeed`, so the beam sweeps instead of snapping.
+ * Bounds cover the head only; cord and beam are drawn separately so they stay
+ * when an image replaces the head.
  */
 export class Lamp extends Sprite {
-  constructor(x, y, { on = true, cordTop = 0, beamBottom = FLOOR_Y, beamHalfWidth = 150 } = {}) {
+  constructor(pivotX, pivotY, { on = true, cordTop = 0, angle = 0, tuning } = {}) {
     super({
-      x,
-      y,
+      x: pivotX - 32,
+      y: pivotY,
       w: 64,
       h: 34,
       color: LAMP.shade,
@@ -182,12 +195,78 @@ export class Lamp extends Sprite {
       animation: new Animation({ frames: FLICKER.length, fps: 8 }),
       solid: true, // the lamp head blocks floating through it
     });
+    this.tuning = tuning; // CONFIG.lamp (passed in to keep this file free of config rules)
     this.on = on;
     this.cordTop = cordTop;
-    this.beamBottom = beamBottom;
-    this.beamHalfWidth = beamHalfWidth;
+    this.angle = this.clampAngle(angle);
+    this.targetAngle = this.angle;
   }
 
+  // ---------- Geometry ----------
+  get pivot() {
+    return { x: this.centerX, y: this.y };
+  }
+
+  /** Where the light comes from. */
+  get bulb() {
+    return {
+      x: this.centerX + Math.sin(this.angle) * BULB_OFFSET,
+      y: this.y + Math.cos(this.angle) * BULB_OFFSET,
+    };
+  }
+
+  get coneHalfAngle() {
+    return this.tuning.coneHalfAngle * DEG;
+  }
+
+  clampAngle(angle) {
+    const max = this.tuning.maxAngle * DEG;
+    return Math.max(-max, Math.min(max, angle));
+  }
+
+  // ---------- Aiming ----------
+  /** Swing the target left (-1) or right (+1) for `dt` seconds. */
+  nudge(direction, dt) {
+    this.targetAngle = this.clampAngle(this.targetAngle + direction * this.tuning.aimSpeed * DEG * dt);
+  }
+
+  /** Point the beam at a spot in the room (e.g. a mouse click). */
+  aimAt(x, y) {
+    const { x: px, y: py } = this.pivot;
+    if (y <= py) return; // can't aim at the ceiling
+    this.targetAngle = this.clampAngle(Math.atan2(x - px, y - py));
+  }
+
+  update(dt) {
+    super.update(dt);
+    const step = this.tuning.aimSpeed * DEG * dt;
+    const delta = this.targetAngle - this.angle;
+    this.angle += Math.abs(delta) <= step ? delta : Math.sign(delta) * step;
+  }
+
+  /**
+   * Light strength (0..1) arriving at a point: angular falloff (core → edge)
+   * times distance falloff (inverse-square beyond refDistance). 0 when off.
+   */
+  intensityAt(x, y) {
+    if (!this.on) return 0;
+    const bulb = this.bulb;
+    const dx = x - bulb.x;
+    const dy = y - bulb.y;
+    if (dy <= 0) return 0; // above the bulb
+
+    const half = this.coneHalfAngle;
+    const offAxis = Math.abs(Math.atan2(dx, dy) - this.angle);
+    if (offAxis >= half) return 0;
+    const core = half * this.tuning.coreFraction;
+    const angular = offAxis <= core ? 1 : 1 - (offAxis - core) / (half - core);
+
+    const distance = Math.hypot(dx, dy);
+    const falloff = Math.min(1, (this.tuning.refDistance / distance) ** 2);
+    return angular * falloff;
+  }
+
+  // ---------- Drawing ----------
   draw(ctx) {
     if (!this.visible) return;
     this.drawCord(ctx);
@@ -204,49 +283,86 @@ export class Lamp extends Sprite {
     ctx.stroke();
   }
 
-  /** Additive light cone from the bulb down to the floor. */
+  /**
+   * Two additive cones (soft outer edge + bright core) filled with a radial
+   * gradient centered on the bulb, so the glow visibly fades with distance,
+   * plus a pool of light where the beam meets the floor.
+   */
   drawBeam(ctx) {
-    const { x, y, w, h, centerX } = this;
-    const [r, g, b] = LAMP.beam;
+    const bulb = this.bulb;
     const strength = FLICKER[this.animation.frame];
+    const reach = this.tuning.beamDrawLength;
+    const [r, g, b] = LAMP.beam;
 
-    const gradient = ctx.createLinearGradient(0, y + h, 0, this.beamBottom);
-    gradient.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${0.35 * strength})`);
-    gradient.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+    const glow = ctx.createRadialGradient(bulb.x, bulb.y, 4, bulb.x, bulb.y, reach);
+    glow.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${0.42 * strength})`);
+    glow.addColorStop(0.45, `rgba(${r}, ${g}, ${b}, ${0.16 * strength})`);
+    glow.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
 
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    ctx.fillStyle = gradient;
-    ctx.beginPath();
-    ctx.moveTo(x + 10, y + h - 4);
-    ctx.lineTo(x + w - 10, y + h - 4);
-    ctx.lineTo(centerX + this.beamHalfWidth, this.beamBottom);
-    ctx.lineTo(centerX - this.beamHalfWidth, this.beamBottom);
-    ctx.closePath();
-    ctx.fill();
+    ctx.fillStyle = glow;
+    for (const [spread, alpha] of [[1, 0.55], [this.tuning.coreFraction, 1]]) {
+      ctx.globalAlpha = alpha;
+      this.traceCone(ctx, bulb, this.coneHalfAngle * spread, reach);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    this.drawFloorPool(ctx, bulb, strength);
     ctx.restore();
   }
 
-  drawShape(ctx) {
-    const { x, y, w, h, centerX } = this;
+  traceCone(ctx, bulb, halfAngle, reach) {
+    ctx.beginPath();
+    ctx.moveTo(bulb.x, bulb.y);
+    ctx.lineTo(bulb.x + Math.sin(this.angle - halfAngle) * reach, bulb.y + Math.cos(this.angle - halfAngle) * reach);
+    ctx.lineTo(bulb.x + Math.sin(this.angle + halfAngle) * reach, bulb.y + Math.cos(this.angle + halfAngle) * reach);
+    ctx.closePath();
+  }
 
+  /** Elliptical glow on the deck where the beam's axis hits the floor. */
+  drawFloorPool(ctx, bulb, strength) {
+    const drop = FLOOR_Y - bulb.y;
+    const hitX = bulb.x + Math.tan(this.angle) * drop;
+    const distance = Math.hypot(hitX - bulb.x, drop);
+    const intensity = Math.min(1, (this.tuning.refDistance / distance) ** 2) * strength;
+    const radius = Math.tan(this.coneHalfAngle) * distance;
+    const [r, g, b] = LAMP.floorGlow;
+
+    const pool = ctx.createRadialGradient(hitX, FLOOR_Y, 2, hitX, FLOOR_Y, radius);
+    pool.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${0.35 * intensity})`);
+    pool.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+    ctx.fillStyle = pool;
+    ctx.beginPath();
+    ctx.ellipse(hitX, FLOOR_Y + 4, radius, radius * 0.18, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  /** Shade + bulb, rotated about the pivot to match the aim. */
+  drawShape(ctx) {
+    const { x: px, y: py } = this.pivot;
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(-this.angle); // canvas rotation is clockwise; our angle is "toward +x"
+
+    ctx.fillStyle = LAMP.shadeRim;
+    ctx.fillRect(-5, -2, 10, 8); // swivel joint
     ctx.fillStyle = LAMP.shade;
     ctx.beginPath();
-    ctx.moveTo(centerX - 10, y);
-    ctx.lineTo(centerX + 10, y);
-    ctx.lineTo(x + w, y + h - 6);
-    ctx.lineTo(x, y + h - 6);
+    ctx.moveTo(-10, 4);
+    ctx.lineTo(10, 4);
+    ctx.lineTo(this.w / 2, BULB_OFFSET);
+    ctx.lineTo(-this.w / 2, BULB_OFFSET);
     ctx.closePath();
     ctx.fill();
 
-    ctx.save();
     if (this.on) {
       ctx.shadowColor = LAMP.bulbOn;
       ctx.shadowBlur = 16;
     }
     ctx.fillStyle = this.on ? LAMP.bulbOn : LAMP.bulbOff;
     ctx.beginPath();
-    ctx.ellipse(centerX, y + h - 6, w / 2 - 8, 6, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, BULB_OFFSET, this.w / 2 - 8, 6, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
