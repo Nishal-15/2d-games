@@ -120,7 +120,7 @@ export function loadLevel(n) {
   GameState.environment = createEnvironment(level.hazards);
   GameState.debris = createDebrisState(level.debris, level.timer);
   GameState.nearbySwitch = null;
-  GameState.loseReason = null;
+  GameState.outcome = null;
 
   GameState.levelScore = createLevelScore(); // replaying a level discards its unbanked points
   refreshScore();

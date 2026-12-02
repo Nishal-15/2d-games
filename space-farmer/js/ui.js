@@ -4,8 +4,7 @@
  */
 import { WIDTH, HEIGHT, PLAY_AREA, INTERACTION_RADIUS, CONFIG } from './config.js';
 import { drawParticles } from './particles.js';
-import { drawPopups, formatPoints } from './popups.js';
-import { breakdownRows } from './scoring.js';
+import { drawPopups } from './popups.js';
 import { drawStation, drawSlots, VIEWPORT } from './station.js';
 import { FLARE_PHASES, isPlantCold } from './environment.js';
 import { drawDebris } from './debris.js';
@@ -489,104 +488,6 @@ export function drawPauseOverlay(ctx) {
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
   centeredText(ctx, 'PAUSED', HEIGHT / 2 - 12, { size: 44, bold: true });
   centeredText(ctx, 'P / Esc: resume   ·   R: restart level', HEIGHT / 2 + 30, { size: 16, color: COLORS.subtle });
-}
-
-// ---------- Results screens with score breakdown ----------
-const TABLE = { x: WIDTH / 2 - 200, w: 400, rowH: 26 };
-
-export function drawLevelComplete(ctx, state) {
-  const result = state.levelResults.at(-1);
-  drawStarfield(ctx, state.animTime);
-  centeredText(ctx, `Level ${result.level} Complete`, 70, { size: 40, bold: true, color: COLORS.good, glow: COLORS.good });
-  const bottom = drawBreakdownTable(ctx, breakdownRows(result), 120, state.stateTime);
-  drawTotalRow(ctx, 'Level total', result.total, bottom + 8);
-  drawTotalRow(ctx, 'Run total', state.score, bottom + 8 + TABLE.rowH, COLORS.subtle);
-  hint(ctx, 'Enter / Click: next level');
-}
-
-/** Final screen: last level's breakdown, then every level's total and the final score. */
-export function drawWin(ctx, state) {
-  const last = state.levelResults.at(-1);
-  drawStarfield(ctx, state.animTime);
-  centeredText(ctx, 'Harvest Complete!', 62, { size: 40, bold: true, color: COLORS.good, glow: COLORS.good });
-  centeredText(ctx, `Final level breakdown (Level ${last.level})`, 100, { size: 14, color: COLORS.subtle });
-
-  let y = drawBreakdownTable(ctx, breakdownRows(last), 116, state.stateTime) + 8;
-  for (const result of state.levelResults) {
-    drawTotalRow(ctx, `Level ${result.level} total`, result.total, y, COLORS.subtle, 15);
-    y += 22;
-  }
-  drawTotalRow(ctx, 'FINAL SCORE', state.score, y + 6, COLORS.title, 22);
-  hint(ctx, 'Enter / Click: main menu   ·   R: play again');
-}
-
-/** Failed level: what was earned before failing. Unbanked points are lost on retry. */
-export function drawLose(ctx, state) {
-  drawStarfield(ctx, state.animTime);
-  centeredText(ctx, 'Crop Failed', 70, { size: 40, bold: true, color: COLORS.bad, glow: COLORS.bad });
-  centeredText(ctx, state.loseReason ?? `Level ${state.level} failed`, 104, { size: 16, color: COLORS.warn });
-  centeredText(ctx, "This level's points are not kept", 122, { size: 12, color: COLORS.subtle });
-  const bottom = drawBreakdownTable(ctx, breakdownRows(state.levelScore), 136, state.stateTime);
-  drawTotalRow(ctx, 'Banked from earlier levels', state.bankedScore, bottom + 8, COLORS.subtle);
-  hint(ctx, 'Enter / Click: main menu   ·   R: retry level');
-}
-
-/**
- * Label · detail · points rows; rows slide in one after another.
- * @returns {number} y below the last row
- */
-function drawBreakdownTable(ctx, rows, top, stateTime) {
-  rows.forEach((row, i) => {
-    const appear = Math.min(1, Math.max(0, (stateTime - i * 0.12) / 0.25));
-    if (appear <= 0) return;
-    const y = top + i * TABLE.rowH + TABLE.rowH / 2;
-
-    ctx.save();
-    ctx.globalAlpha = appear;
-    ctx.translate((1 - appear) * 20, 0);
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 255, 255, 0.04)' : 'rgba(255, 255, 255, 0)';
-    ctx.fillRect(TABLE.x, y - TABLE.rowH / 2, TABLE.w, TABLE.rowH);
-
-    ctx.textBaseline = 'middle';
-    ctx.font = `15px ${FONT}`;
-    ctx.textAlign = 'left';
-    ctx.fillStyle = COLORS.text;
-    ctx.fillText(row.label, TABLE.x + 12, y);
-    ctx.fillStyle = COLORS.subtle;
-    ctx.font = `13px ${MONO}`;
-    ctx.fillText(row.detail, TABLE.x + 170, y);
-    ctx.textAlign = 'right';
-    ctx.font = `bold 15px ${MONO}`;
-    ctx.fillStyle = pointsColor(row.points);
-    ctx.fillText(formatPoints(row.points), TABLE.x + TABLE.w - 12, y);
-    ctx.restore();
-  });
-  return top + rows.length * TABLE.rowH;
-}
-
-function drawTotalRow(ctx, label, points, y, color = COLORS.text, size = 17) {
-  ctx.strokeStyle = 'rgba(143, 155, 214, 0.35)';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(TABLE.x, y);
-  ctx.lineTo(TABLE.x + TABLE.w, y);
-  ctx.stroke();
-
-  const mid = y + TABLE.rowH / 2;
-  ctx.textBaseline = 'middle';
-  ctx.font = `bold ${size}px ${FONT}`;
-  ctx.textAlign = 'left';
-  ctx.fillStyle = color;
-  ctx.fillText(label, TABLE.x + 12, mid);
-  ctx.textAlign = 'right';
-  ctx.font = `bold ${size}px ${MONO}`;
-  ctx.fillText(String(points), TABLE.x + TABLE.w - 12, mid);
-}
-
-function pointsColor(points) {
-  if (points > 0) return COLORS.good;
-  if (points < 0) return COLORS.bad;
-  return COLORS.hint;
 }
 
 // ---------- Debug ----------

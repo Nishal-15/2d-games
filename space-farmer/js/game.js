@@ -5,6 +5,8 @@
  */
 import { WIDTH, HEIGHT, RESOURCE_RULES, PLANT_RULES, CONFIG } from './config.js';
 import { drawHUD } from './hud.js';
+import { evaluateOutcome } from './outcome.js';
+import { getResultButtons, buttonAt, drawResultScreen } from './results.js';
 import { STAT_MAX } from './plant.js';
 import { createLoop } from './loop.js';
 import * as input from './input.js';
@@ -44,10 +46,12 @@ function update(dt) {
   switch (GameState.current) {
     case STATES.MENU:
     case STATES.TUTORIAL_INTRO:
+      if (confirmPressed()) advanceScreen();
+      break;
     case STATES.LEVEL_COMPLETE:
     case STATES.WIN:
     case STATES.LOSE:
-      if (confirmPressed()) advanceScreen();
+      handleResultInput();
       break;
     case STATES.PLAYING:
       updatePlaying(dt);
@@ -59,12 +63,65 @@ function update(dt) {
   input.endFrame(); // "just pressed" edges last exactly one update
 }
 
-/** Keys that work on every screen. */
+/** Keys that work on every screen (result screens handle R themselves, via their buttons). */
 function handleGlobalInput() {
   if (input.wasPressed('toggleDebug')) GameState.debug.show = !GameState.debug.show;
   if (input.wasPressed('toggleHitboxes')) GameState.debug.showHitboxes = !GameState.debug.showHitboxes;
   if (input.wasPressed('pause')) togglePause();
   if (input.wasPressed('restart')) restart();
+}
+
+// ---------- Result screens ----------
+/** Keyboard shortcut for each result button action. */
+const RESULT_KEYS = {
+  next: ['confirm'],
+  'play-again': ['confirm'],
+  restart: ['restart'],
+  menu: ['menu'],
+};
+
+/** Click a button, or press its key. On LOSE, Enter also restarts (it's the primary button). */
+function handleResultInput() {
+  const buttons = getResultButtons(GameState);
+  if (input.pointer.pressed) {
+    const clicked = buttonAt(buttons, input.pointer.x, input.pointer.y);
+    if (clicked) runResultAction(clicked.action);
+    return;
+  }
+  for (const button of buttons) {
+    const keys = button.primary ? [...RESULT_KEYS[button.action], 'confirm'] : RESULT_KEYS[button.action];
+    if (keys.some((action) => input.wasPressed(action))) {
+      runResultAction(button.action);
+      return;
+    }
+  }
+}
+
+function runResultAction(action) {
+  switch (action) {
+    case 'next':
+      loadLevel(GameState.level + 1);
+      setState(STATES.PLAYING);
+      break;
+    case 'restart':
+      // Replaying a level you already cleared hands its banked points back first.
+      if (GameState.current !== STATES.LOSE) unbankLastLevel();
+      loadLevel(GameState.level);
+      setState(STATES.PLAYING);
+      break;
+    case 'play-again':
+      resetRun();
+      setState(STATES.TUTORIAL_INTRO);
+      break;
+    case 'menu':
+      setState(STATES.MENU);
+      break;
+  }
+}
+
+function unbankLastLevel() {
+  const last = GameState.levelResults.pop();
+  if (last) GameState.bankedScore -= last.total;
 }
 
 /** Enter, Space or a click moves past a message screen. */
@@ -95,10 +152,13 @@ function updatePlaying(dt) {
   const finishedStep = updateTutorial(GameState);
   if (finishedStep) recordAction(`✓ ${finishedStep.title}`);
 
-  checkLevelEnd();
-  if (GameState.current !== STATES.PLAYING) return;
-  if (input.wasPressed('debugCompleteLevel')) completeLevel();
-  else if (input.wasPressed('debugLose')) loseLevel('Debug: level failed');
+  const outcome = evaluateOutcome(GameState);
+  if (outcome) {
+    endLevel(outcome);
+    return;
+  }
+  if (input.wasPressed('debugCompleteLevel')) endLevel({ won: true, reason: 'Debug: level skipped' });
+  else if (input.wasPressed('debugLose')) endLevel({ won: false, reason: 'Debug: level failed' });
 }
 
 /**
@@ -121,18 +181,19 @@ function resolveFocus(player, pots, tank) {
 
 // ---------- Win / lose ----------
 /**
- * Win: `requiredMature` plants are MATURE (resources are hard-capped, so this is
- * always "within the cap"). Lose: the timer runs out, or too many plants have died
- * for the goal to still be reachable.
+ * Finish the level with an outcome from outcome.js (or a debug key).
+ * A win banks the score (end bonuses + breakdown) and shows LEVEL_COMPLETE, or WIN
+ * after the final level; a loss shows LOSE with the reason.
  */
-function checkLevelEnd() {
-  const pots = GameState.entities.pots;
-  const mature = pots.filter((pot) => pot.plant.isMature).length;
-  const alive = pots.filter((pot) => !pot.plant.wilted).length;
-
-  if (mature >= GameState.requiredMature) completeLevel();
-  else if (alive < GameState.requiredMature) loseLevel(`Too many plants died: ${alive} left, ${GameState.requiredMature} needed`);
-  else if (GameState.timer <= 0) loseLevel(`Out of time: ${mature} of ${GameState.requiredMature} plants matured`);
+function endLevel(outcome) {
+  GameState.outcome = outcome;
+  GameState.fillingCanister = false;
+  if (outcome.won) {
+    finishLevelScore();
+    setState(isFinalLevel() ? STATES.WIN : STATES.LEVEL_COMPLETE);
+  } else {
+    setState(STATES.LOSE);
+  }
 }
 
 // ---------- Space debris ----------
@@ -439,14 +500,12 @@ function render() {
       drawHUD(ctx, GameState);
       ui.drawPauseOverlay(ctx);
       break;
+    // Result screens: the finished level stays visible, dimmed, behind the panel.
     case STATES.LEVEL_COMPLETE:
-      ui.drawLevelComplete(ctx, GameState);
-      break;
     case STATES.WIN:
-      ui.drawWin(ctx, GameState);
-      break;
     case STATES.LOSE:
-      ui.drawLose(ctx, GameState);
+      ui.drawPlaying(ctx, GameState, inputView, sprites);
+      drawResultScreen(ctx, GameState, inputView.pointer);
       break;
   }
 
@@ -459,7 +518,7 @@ function render() {
 const loop = createLoop({ update, render });
 
 // ---------- Flow actions ----------
-/** Move on from whichever message screen is showing. */
+/** Move on from the menu / tutorial intro. (Result screens use their buttons.) */
 function advanceScreen() {
   switch (GameState.current) {
     case STATES.MENU:
@@ -469,14 +528,6 @@ function advanceScreen() {
     case STATES.TUTORIAL_INTRO:
       setState(STATES.PLAYING);
       break;
-    case STATES.LEVEL_COMPLETE:
-      loadLevel(GameState.level + 1);
-      setState(STATES.PLAYING);
-      break;
-    case STATES.WIN:
-    case STATES.LOSE:
-      setState(STATES.MENU);
-      break;
   }
 }
 
@@ -485,32 +536,11 @@ function togglePause() {
   else if (GameState.current === STATES.PAUSED) setState(STATES.PLAYING);
 }
 
-/** R: replay the current level, or start a fresh run after winning. */
+/** R during play: restart the current level (result screens handle R via their buttons). */
 function restart() {
-  switch (GameState.current) {
-    case STATES.PLAYING:
-    case STATES.PAUSED:
-    case STATES.LOSE:
-      loadLevel(GameState.level);
-      setState(STATES.PLAYING);
-      break;
-    case STATES.WIN:
-      resetRun();
-      setState(STATES.TUTORIAL_INTRO);
-      break;
-  }
-}
-
-/** Bank the level: end bonuses + breakdown stored, then the results screen. */
-function completeLevel() {
-  finishLevelScore();
-  setState(isFinalLevel() ? STATES.WIN : STATES.LEVEL_COMPLETE);
-}
-
-function loseLevel(reason) {
-  GameState.loseReason = reason;
-  GameState.fillingCanister = false;
-  setState(STATES.LOSE);
+  if (GameState.current !== STATES.PLAYING && GameState.current !== STATES.PAUSED) return;
+  loadLevel(GameState.level);
+  setState(STATES.PLAYING);
 }
 
 // Auto-pause when the tab is hidden so the player doesn't lose time.

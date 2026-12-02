@@ -25,7 +25,7 @@ const TRANSITIONS = Object.freeze({
   [STATES.PLAYING]: [STATES.PLAYING, STATES.PAUSED, STATES.LEVEL_COMPLETE, STATES.WIN, STATES.LOSE],
   [STATES.PAUSED]: [STATES.PLAYING, STATES.MENU],
   [STATES.LEVEL_COMPLETE]: [STATES.PLAYING, STATES.MENU],
-  [STATES.WIN]: [STATES.MENU, STATES.TUTORIAL_INTRO],
+  [STATES.WIN]: [STATES.MENU, STATES.TUTORIAL_INTRO, STATES.PLAYING], // PLAYING = replay final level
   [STATES.LOSE]: [STATES.MENU, STATES.PLAYING],
 });
 
@@ -54,7 +54,7 @@ export const GameState = {
   environment: null,   // hazards, flare cycle and shield shutter (environment.js)
   debris: null,        // seeded debris schedule + pieces in flight (debris.js), or null
   nearbySwitch: null,  // wall switch in reach, or null
-  loseReason: null,    // why the level was lost, shown on the LOSE screen
+  outcome: null,       // { won, reason } once the level ends (outcome.js), shown on the result panel
   nearbyPot: null,     // pot within the player's interaction radius (closest), or null
   nearTank: false,     // player is close enough to use the water dispenser
   fillingCanister: false, // dispenser is currently filling the carried canister

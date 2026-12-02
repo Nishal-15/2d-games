@@ -53,6 +53,11 @@ export function resetResources(overrides = {}) {
   Object.assign(resources.canister, createPool(Math.min(canister.start, canister.capacity), canister.capacity));
 }
 
+/** Station water regenerated per second this level (0 = hard cap). */
+export function waterRegenRate() {
+  return activeRules.water.regenRate ?? 0;
+}
+
 // ---------- Spending ----------
 /** Draw `amount` from the station water supply. False (nothing spent) if there isn't enough. */
 export function useWater(amount) {
