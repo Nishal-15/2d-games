@@ -83,8 +83,12 @@ export function drawResultScreen(ctx, state, pointer) {
   const levelName = state.levelConfig?.name ?? '';
 
   ctx.save();
+  // The dim fades in while the panel rises into place with a slight overshoot.
+  const appear = Math.min(1, state.stateTime / PANEL_ANIM_TIME);
+  ctx.globalAlpha = appear;
   ctx.fillStyle = COLORS.overlay;
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
+  ctx.translate(0, (1 - easeOutBack(appear)) * 40);
   drawPanelFrame(ctx, won);
 
   const cx = WIDTH / 2;
@@ -184,6 +188,14 @@ function drawButtons(ctx, buttons, pointer) {
 }
 
 // ---------- Helpers ----------
+const PANEL_ANIM_TIME = 0.4; // seconds
+
+/** 0 → 1 with a small overshoot past 1 before settling. */
+function easeOutBack(t) {
+  const c1 = 1.4;
+  const c3 = c1 + 1;
+  return 1 + c3 * (t - 1) ** 3 + c1 * (t - 1) ** 2;
+}
 function text(ctx, value, x, y, { size = 14, bold = false, color = COLORS.text, align = 'center', mono = false, glow = false } = {}) {
   ctx.save();
   ctx.font = `${bold ? 'bold ' : ''}${size}px ${mono ? MONO : FONT}`;

@@ -72,6 +72,36 @@ export function spawnSparks(particles, x, y, color, count = 10) {
   }
 }
 
+const GROWTH_BURSTS = {
+  SPROUT: { colors: ['#a6ff9d', '#5dffa0'], count: 12, speed: 70 },
+  GROWING: { colors: ['#5dffa0', '#3fbf5f', '#d9ffe6'], count: 18, speed: 90 },
+  MATURE: { colors: ['#7dfcff', '#ffffff', '#ffd35d', '#5dffa0'], count: 34, speed: 130 },
+};
+
+/** Celebration burst when a plant reaches a new stage; floats upward (negative gravity). */
+export function spawnGrowthBurst(particles, x, y, stage) {
+  const burst = GROWTH_BURSTS[stage];
+  if (!burst) return;
+  for (let i = 0; i < burst.count; i++) {
+    const angle = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.4; // mostly upward fan
+    const speed = burst.speed * (0.5 + Math.random() * 0.7);
+    const life = 0.6 + Math.random() * 0.6;
+    particles.push({
+      kind: 'spark',
+      x: x + (Math.random() - 0.5) * 16,
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      gravity: -40, // drifts up like pollen / sparkles
+      delay: 0,
+      life,
+      maxLife: life,
+      size: stage === 'MATURE' ? 2.5 : 2,
+      color: burst.colors[i % burst.colors.length],
+    });
+  }
+}
+
 export function updateParticles(particles, dt) {
   // Backwards so removal is safe; splashes added at the end start moving next frame.
   for (let i = particles.length - 1; i >= 0; i--) {

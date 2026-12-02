@@ -14,6 +14,7 @@ import { TUTORIAL_STEPS, currentStep, isStepCompleting } from './tutorial.js';
 import { FLARE_PHASES, secondsToFlare } from './environment.js';
 import { secondsToDebris } from './debris.js';
 import { drawButton, isPointerOver } from './buttons.js';
+import { isMuted } from './audio.js';
 import { CONDITIONS } from './growth.js';
 import { THRESHOLD_COLORS, thresholdColor, CONDITION_INFO, SEVERITY_COLORS, STAGE_COLORS } from './palette.js';
 
@@ -43,8 +44,10 @@ const STAGE_SHORT = { SEED: 'SEED', SPROUT: 'SPRT', GROWING: 'GROW', MATURE: 'RI
 // ---------- HUD buttons (top-right, in the ceiling band) ----------
 const HUD_BUTTON = { w: 116, h: 22, y: 7 };
 
-/** Clickable HUD buttons during play. Also used by game.js for click handling. */
+/** Clickable HUD buttons during play (right to left). Also used by game.js for clicks. */
 export function getHudButtons() {
+  const right = WIDTH - MARGIN;
+  const gap = 8;
   return [
     {
       id: 'restart',
@@ -52,7 +55,15 @@ export function getHudButtons() {
       keyHint: 'R',
       action: 'restart',
       primary: false,
-      rect: { x: WIDTH - MARGIN - HUD_BUTTON.w, y: HUD_BUTTON.y, w: HUD_BUTTON.w, h: HUD_BUTTON.h },
+      rect: { x: right - HUD_BUTTON.w, y: HUD_BUTTON.y, w: HUD_BUTTON.w, h: HUD_BUTTON.h },
+    },
+    {
+      id: 'mute',
+      label: isMuted() ? '🔇 Muted' : '🔊 Sound',
+      keyHint: 'M',
+      action: 'mute',
+      primary: false,
+      rect: { x: right - HUD_BUTTON.w * 2 - gap, y: HUD_BUTTON.y, w: HUD_BUTTON.w, h: HUD_BUTTON.h },
     },
   ];
 }

@@ -66,6 +66,7 @@ export const GameState = {
   tutorial: null,      // { active, stepIndex, target, completedAt } (tutorial.js)
   particles: [],       // visual-only droplets/splashes (particles.js)
   popups: [],          // visual-only floating score text (popups.js)
+  shake: { magnitude: 0, duration: 0, time: 0, offsetX: 0, offsetY: 0 }, // screen shake (effects.js)
 
   debug: {
     show: false,         // FPS + state inspector overlay (F)

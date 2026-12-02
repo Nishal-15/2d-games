@@ -23,7 +23,9 @@ import { findNearestPot, playerNearSprite, distanceToSprite } from './collision.
 import { updateEnvironment, modifiersFor, isSwitchOn, canTurnOn } from './environment.js';
 import { SWITCH_TYPES } from './switches.js';
 import { updateGrowth } from './growth.js';
-import { spawnPour, spawnSparks, updateParticles } from './particles.js';
+import { spawnPour, spawnSparks, spawnGrowthBurst, updateParticles } from './particles.js';
+import { initAudio, playSound, toggleMute } from './audio.js';
+import { addShake, updateShake, drawTransition } from './effects.js';
 import { updateDebris } from './debris.js';
 import {
   useCanister, canUseLight, fillCanister, isCanisterFull, isSupplyEmpty, updateResources, fillRatio,
@@ -35,6 +37,7 @@ import * as ui from './ui.js';
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 input.initInput(canvas);
+initAudio(); // sound unlocks on the first key press / click (browser autoplay rules)
 loadAssets(); // non-blocking: sprites draw procedurally until (and unless) images arrive
 
 // ---------- Update ----------
@@ -64,6 +67,7 @@ function update(dt) {
       break;
   }
 
+  if (GameState.current !== STATES.PAUSED) updateShake(GameState, dt);
   input.endFrame(); // "just pressed" edges last exactly one update
 }
 
@@ -88,7 +92,10 @@ function handleMenuInput() {
   else if (input.wasPressed('confirm')) chosen = buttons[GameState.menuIndex];
   else if (input.wasPressed('instructions') && GameState.current === STATES.MENU) chosen = buttons.find((b) => b.action === 'instructions');
   else if (input.wasPressed('menu') && GameState.current !== STATES.MENU) chosen = buttons.find((b) => b.action === 'back' || b.action === 'menu');
-  if (chosen) runMenuAction(chosen.action);
+  if (chosen) {
+    playSound('click');
+    runMenuAction(chosen.action);
+  }
 }
 
 function runMenuAction(action) {
@@ -118,7 +125,9 @@ function handleHudClick() {
   if (!input.pointer.pressed) return false;
   const button = buttonAt(getHudButtons(), input.pointer.x, input.pointer.y);
   if (!button) return false;
+  playSound('click');
   if (button.action === 'restart') restartLevel();
+  else if (button.action === 'mute') toggleSound();
   return true;
 }
 
@@ -126,6 +135,7 @@ function handleHudClick() {
 function handleGlobalInput() {
   if (input.wasPressed('toggleDebug')) GameState.debug.show = !GameState.debug.show;
   if (input.wasPressed('toggleHitboxes')) GameState.debug.showHitboxes = !GameState.debug.showHitboxes;
+  if (input.wasPressed('mute')) toggleSound();
   if (input.wasPressed('pause')) togglePause();
   if (input.wasPressed('restart') && (GameState.current === STATES.PLAYING || GameState.current === STATES.PAUSED)) {
     restartLevel();
@@ -146,12 +156,16 @@ function handleResultInput() {
   const buttons = getResultButtons(GameState);
   if (input.pointer.pressed) {
     const clicked = buttonAt(buttons, input.pointer.x, input.pointer.y);
-    if (clicked) runResultAction(clicked.action);
+    if (clicked) {
+      playSound('click');
+      runResultAction(clicked.action);
+    }
     return;
   }
   for (const button of buttons) {
     const keys = button.primary ? [...RESULT_KEYS[button.action], 'confirm'] : RESULT_KEYS[button.action];
     if (keys.some((action) => input.wasPressed(action))) {
+      playSound('click');
       runResultAction(button.action);
       return;
     }
@@ -186,7 +200,7 @@ function unbankLastLevel() {
 }
 
 function updatePlaying(dt) {
-  GameState.timer = Math.max(0, GameState.timer - dt);
+  tickTimer(dt);
 
   if (handleHudClick()) return; // Restart clicked: the level was rebuilt, skip this frame
 
@@ -208,7 +222,10 @@ function updatePlaying(dt) {
   updatePopups(GameState.popups, dt);
 
   const finishedStep = updateTutorial(GameState);
-  if (finishedStep) recordAction(`✓ ${finishedStep.title}`);
+  if (finishedStep) {
+    playSound('pickup');
+    recordAction(`✓ ${finishedStep.title}`);
+  }
 
   const outcome = evaluateOutcome(GameState);
   if (outcome) {
@@ -249,8 +266,11 @@ function endLevel(outcome) {
   if (outcome.won) {
     finishLevelScore();
     setState(isFinalLevel() ? STATES.WIN : STATES.LEVEL_COMPLETE);
+    playSound('win');
   } else {
     setState(STATES.LOSE);
+    playSound('lose');
+    shake('lose');
   }
 }
 
@@ -269,6 +289,7 @@ function resolveDebrisEvents(events) {
     const { piece } = event;
     switch (event.type) {
       case 'warning':
+        playSound('warning');
         recordAction(`⚠ Debris incoming → slot ${event.target.slotIndex + 1}: intercept it!`);
         break;
 
@@ -281,6 +302,8 @@ function resolveDebrisEvents(events) {
         if (spilled > 0) useCanister(spilled);
         spawnSparks(GameState.particles, piece.centerX, piece.centerY, SPARK_COLORS.caught, 12);
         spawnPopup(GameState.popups, piece.centerX, piece.centerY - 16, points, { text: `+${points} caught!` });
+        playSound('pickup');
+        shake('debrisCaught');
         recordAction(`Debris intercepted (+${points})${spilled > 0 ? `, ${Math.round(spilled)} water spilled` : ''}`);
         break;
       }
@@ -294,6 +317,8 @@ function resolveDebrisEvents(events) {
           text: `−${rules.plantHydrationLoss} water${lost > 0 ? `, −${Math.round(lost)}% growth` : ''}`,
           color: POPUP_COLORS.loss,
         });
+        playSound('hit');
+        shake('debrisHit');
         recordAction(`Debris hit slot ${event.pot.slotIndex + 1}!`);
         break;
       }
@@ -310,13 +335,17 @@ const ENVIRONMENT_MESSAGES = {
 
 function announceEnvironmentEvents(events) {
   for (const event of events) {
+    const shielded = isSwitchOn(GameState, SWITCH_TYPES.SHIELD);
     if (event.type === 'switch-starved') {
+      playSound('switch');
       recordAction(`${event.sw.label} shut off: battery empty`);
-    } else if (event.type === 'flare-start' && isSwitchOn(GameState, SWITCH_TYPES.SHIELD)) {
+    } else if (event.type === 'flare-start' && shielded) {
       recordAction('☀ Solar flare blocked by the Shield');
     } else {
       recordAction(ENVIRONMENT_MESSAGES[event.type]);
     }
+    if (event.type === 'flare-warning') playSound('warning');
+    if (event.type === 'flare-start' && !shielded) shake('flare');
   }
 }
 
@@ -327,6 +356,7 @@ function toggleWallSwitch(sw) {
     return;
   }
   sw.toggle();
+  playSound('switch');
   recordAction(SWITCH_MESSAGES[sw.type][sw.on ? 'on' : 'off']);
 }
 
@@ -344,6 +374,26 @@ const SWITCH_MESSAGES = {
     off: 'Shield OPEN: free sunlight, exposed to flares',
   },
 };
+
+// ---------- Timer, sound and shake helpers ----------
+/** Count down; tick every second in the final stretch. */
+function tickTimer(dt) {
+  const before = Math.ceil(GameState.timer);
+  GameState.timer = Math.max(0, GameState.timer - dt);
+  const after = Math.ceil(GameState.timer);
+  if (after < before && after > 0 && after <= CONFIG.effects.timerTickBelow) playSound('tick');
+}
+
+function shake(kind) {
+  const [magnitude, duration] = CONFIG.effects.shake[kind];
+  addShake(GameState, magnitude, duration);
+}
+
+function toggleSound() {
+  const nowMuted = toggleMute();
+  if (!nowMuted) playSound('click');
+  recordAction(nowMuted ? 'Sound muted (M)' : 'Sound on (M)');
+}
 
 // ---------- Lamp aiming ----------
 /** Z / X swing the beam while held; a click points it at that spot. */
@@ -374,6 +424,13 @@ function announceGrowthEvents(events) {
       : scoreStage(GameState.levelScore, stage);
     refreshScore();
     spawnPopup(GameState.popups, pot.centerX, pot.y + 20, points);
+    if (type === 'wilted') {
+      playSound('wilt');
+      shake('wilt');
+    } else {
+      playSound(stage === 'MATURE' ? 'mature' : 'grow');
+      spawnGrowthBurst(GameState.particles, pot.centerX, pot.y + 30, stage);
+    }
     recordAction(type === 'wilted'
       ? `${slot} wilted and died (${formatPoints(points)})`
       : `${slot} ${STAGE_MESSAGES[stage]} (${formatPoints(points)})`);
@@ -424,6 +481,7 @@ function toggleFilling() {
     recordAction('Dispenser is empty');
   } else {
     GameState.fillingCanister = true;
+    playSound('fill');
     recordAction('Filling canister…');
   }
 }
@@ -435,7 +493,10 @@ function continueFilling(dt) {
     return;
   }
   fillCanister(dt);
-  if (isCanisterFull()) stopFilling(`Canister full (${GameState.resources.canister.max})`);
+  if (isCanisterFull()) {
+    playSound('pickup');
+    stopFilling(`Canister full (${GameState.resources.canister.max})`);
+  }
   else if (isSupplyEmpty()) stopFilling('Dispenser ran dry');
 }
 
@@ -478,6 +539,7 @@ function pourOn(pot) {
   pot.wateredAt = GameState.animTime; // flashes the hydration bar
   player.startPour(Math.sign(pot.centerX - player.centerX));
   spawnPour(GameState.particles, player.canisterSpout, potSoil(pot), PLANT_RULES);
+  playSound('pour');
 
   // Whatever the plant couldn't absorb (hydration capped at 100) spilled: that water is wasted.
   const spilled = cost * (1 - absorbed / PLANT_RULES.hydrationPerPour);
@@ -551,13 +613,13 @@ function render() {
     case STATES.TUTORIAL_INTRO:
       drawLevelIntro(ctx, GameState, inputView.pointer);
       break;
-    // Layers: game scene → HUD → (pause overlay) → debug.
+    // Layers: game scene (shakes) → HUD (steady) → (pause overlay) → transition → debug.
     case STATES.PLAYING:
-      ui.drawPlaying(ctx, GameState, inputView, sprites);
+      drawWorld(inputView, sprites);
       drawHUD(ctx, GameState, inputView.pointer);
       break;
     case STATES.PAUSED:
-      ui.drawPlaying(ctx, GameState, inputView, sprites); // frozen game underneath
+      drawWorld(inputView, sprites); // frozen game underneath
       drawHUD(ctx, GameState, inputView.pointer);
       ui.drawPauseOverlay(ctx);
       break;
@@ -565,15 +627,25 @@ function render() {
     case STATES.LEVEL_COMPLETE:
     case STATES.WIN:
     case STATES.LOSE:
-      ui.drawPlaying(ctx, GameState, inputView, sprites);
+      drawWorld(inputView, sprites);
       drawResultScreen(ctx, GameState, inputView.pointer);
       break;
   }
+  drawTransition(ctx, GameState, WIDTH, HEIGHT);
 
   if (inWorld && GameState.debug.showHitboxes) {
     ui.drawHitboxes(ctx, GameState, [...sprites, ...(GameState.debris?.active ?? [])]);
   }
   if (GameState.debug.show) ui.drawDebugPanel(ctx, GameState, loop.fps, inputView);
+}
+
+/** The game scene, offset by the current screen shake (the HUD is drawn separately, unshaken). */
+function drawWorld(inputView, sprites) {
+  const { offsetX, offsetY } = GameState.shake;
+  ctx.save();
+  ctx.translate(offsetX, offsetY);
+  ui.drawPlaying(ctx, GameState, inputView, sprites);
+  ctx.restore();
 }
 
 const loop = createLoop({ update, render });

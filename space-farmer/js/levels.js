@@ -28,6 +28,7 @@ import { resetTutorial } from './tutorial.js';
 import { WallSwitch, SWITCH_TYPES } from './switches.js';
 import { createEnvironment } from './environment.js';
 import { createDebrisState } from './debris.js';
+import { createShake } from './effects.js';
 import { Player } from './player.js';
 import { Plant, PLANT_STAGES } from './plant.js';
 import { PlantPot, POT_WIDTH, POT_HEIGHT } from './pot.js';
@@ -142,6 +143,7 @@ export function loadLevel(n) {
   GameState.fillingCanister = false;
   GameState.particles.length = 0;
   GameState.popups.length = 0;
+  Object.assign(GameState.shake, createShake());
   GameState.feedback.lastAction = null;
   GameState.feedback.click = null;
 }

@@ -120,6 +120,19 @@ export const DEBRIS_RULES = Object.freeze({
   canisterSpill: 5,         // water knocked out of the canister on a catch
 });
 
+// ---------- Juice (visual only) ----------
+export const EFFECT_RULES = Object.freeze({
+  screenShake: true,                          // set false for players sensitive to motion
+  shake: {                                    // [magnitude px, duration s]
+    debrisHit: [7, 0.35],
+    debrisCaught: [4, 0.2],
+    flare: [5, 0.5],
+    wilt: [4, 0.3],
+    lose: [8, 0.5],
+  },
+  timerTickBelow: 10,                         // tick sound every second under this many seconds
+});
+
 // ---------- Scoring ----------
 export const SCORE_RULES = Object.freeze({
   stagePoints: { SPROUT: 10, GROWING: 25, MATURE: 100 }, // each time a plant reaches a stage
@@ -167,6 +180,7 @@ export const CONFIG = Object.freeze({
   lamp: LAMP_RULES,
   environment: ENVIRONMENT_RULES,
   debris: DEBRIS_RULES,
+  effects: EFFECT_RULES,
   scoring: SCORE_RULES,
   plant: PLANT_RULES,
   resources: RESOURCE_RULES,
@@ -190,6 +204,7 @@ export const ACTIONS = Object.freeze({
   confirm: ['Enter'],
   menu: ['Escape'],         // menus / result screens: back to the main menu
   instructions: ['KeyI'],   // title menu: open Instructions
+  mute: ['KeyM'],           // sound on/off (any screen)
   toggleDebug: ['KeyF'],
   toggleHitboxes: ['KeyH'],
   // Temporary debug shortcuts until real win/lose rules exist.
