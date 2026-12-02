@@ -3,7 +3,8 @@
  * Owns the canvas, runs the loop, polls input once per frame and
  * routes update/render by GameState.current.
  */
-import { WIDTH, HEIGHT, RESOURCE_RULES, PLANT_RULES } from './config.js';
+import { WIDTH, HEIGHT, RESOURCE_RULES, PLANT_RULES, CONFIG } from './config.js';
+import { drawHUD } from './hud.js';
 import { STAT_MAX } from './plant.js';
 import { createLoop } from './loop.js';
 import * as input from './input.js';
@@ -105,10 +106,17 @@ const STAGE_MESSAGES = {
   MATURE: 'is mature!',
 };
 
+/** Message for each stage change or death; stage changes also add to the score. */
 function announceGrowthEvents(events) {
   for (const { pot, type, stage } of events) {
     const slot = `Slot ${pot.slotIndex + 1}`;
-    recordAction(type === 'wilted' ? `${slot} wilted and died` : `${slot} ${STAGE_MESSAGES[stage]}`);
+    if (type === 'wilted') {
+      recordAction(`${slot} wilted and died`);
+      continue;
+    }
+    const points = CONFIG.scoring[stage] ?? 0;
+    GameState.score += points;
+    recordAction(`${slot} ${STAGE_MESSAGES[stage]} (+${points})`);
   }
 }
 
@@ -263,11 +271,14 @@ function render() {
     case STATES.TUTORIAL_INTRO:
       ui.drawTutorialIntro(ctx, GameState);
       break;
+    // Layers: game scene → HUD → (pause overlay) → debug.
     case STATES.PLAYING:
       ui.drawPlaying(ctx, GameState, inputView, sprites);
+      drawHUD(ctx, GameState);
       break;
     case STATES.PAUSED:
       ui.drawPlaying(ctx, GameState, inputView, sprites); // frozen game underneath
+      drawHUD(ctx, GameState);
       ui.drawPauseOverlay(ctx);
       break;
     case STATES.LEVEL_COMPLETE:

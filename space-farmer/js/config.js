@@ -86,6 +86,14 @@ export const LAMP_RULES = Object.freeze({
   beamDrawLength: 520, // how far the visible cone is drawn
 });
 
+// ---------- Scoring ----------
+// Points for reaching each growth stage (shown on the HUD).
+export const SCORE_RULES = Object.freeze({
+  SPROUT: 10,
+  GROWING: 25,
+  MATURE: 100,
+});
+
 // ---------- Levels ----------
 export const TOTAL_LEVELS = 2;
 
@@ -127,6 +135,7 @@ export const CONFIG = Object.freeze({
   player: PLAYER_TUNING,
   growth: GROWTH_RULES,
   lamp: LAMP_RULES,
+  scoring: SCORE_RULES,
   plant: PLANT_RULES,
   resources: RESOURCE_RULES,
   interactionRadius: INTERACTION_RADIUS,

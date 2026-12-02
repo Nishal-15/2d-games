@@ -2,11 +2,12 @@
  * ui.js — all drawing of screens, overlays and debug info.
  * Pure drawing: reads GameState, never changes it.
  */
-import { WIDTH, HEIGHT, TOTAL_LEVELS, PLAY_AREA, INTERACTION_RADIUS, CONFIG } from './config.js';
+import { WIDTH, HEIGHT, PLAY_AREA, INTERACTION_RADIUS, CONFIG } from './config.js';
 import { drawParticles } from './particles.js';
 import { drawStation, drawSlots } from './station.js';
 import { rectsOverlap, boundsCenter } from './collision.js';
 import { CONDITIONS, wiltCountdown } from './growth.js';
+import { CONDITION_INFO, SEVERITY_COLORS, STAGE_COLORS } from './palette.js';
 
 const FONT = 'system-ui, sans-serif';
 const MONO = 'ui-monospace, Consolas, monospace';
@@ -107,9 +108,6 @@ export function drawPlaying(ctx, state, inputView, sprites) {
   drawCarriedWaterMeter(ctx, state);
   if (!state.nearTank) drawPlantCard(ctx, state.nearbyPot);
   drawInteractionPrompt(ctx, state);
-  drawResourceMeters(ctx, state.resources);
-
-  centeredText(ctx, `Level ${state.level} of ${TOTAL_LEVELS}`, 19, { size: 16, bold: true, color: COLORS.subtle });
   drawLastAction(ctx, state);
   drawClickRipple(ctx, state);
   drawCursor(ctx, inputView.pointer);
@@ -251,18 +249,6 @@ function drawHydrationBars(ctx, pots, time) {
 }
 
 // ---------- Plant status (dots on every pot + card above the pot in reach) ----------
-const CONDITION_INFO = {
-  [CONDITIONS.GROWING]: { text: 'Growing', severity: 'good' },
-  [CONDITIONS.LOW_LIGHT]: { text: 'Slow: low light', severity: 'warn' },
-  [CONDITIONS.OVERWATERED]: { text: 'Slow: too wet', severity: 'warn' },
-  [CONDITIONS.THIRSTY]: { text: 'Stalled: needs water', severity: 'bad' },
-  [CONDITIONS.DARK]: { text: 'Stalled: needs light', severity: 'bad' },
-  [CONDITIONS.DRYING]: { text: 'Drying out!', severity: 'bad' },
-  [CONDITIONS.MATURE]: { text: 'Ready to harvest', severity: 'done' },
-  [CONDITIONS.DEAD]: { text: 'Dead', severity: 'dead' },
-};
-const SEVERITY_COLORS = { good: '#5dffa0', warn: '#ffd35d', bad: '#ff6b6b', done: '#7dfcff', dead: '#6b6f8f' };
-
 /** Small status light above each pot so the player can watch all plants at once. */
 function drawPlantStatusDots(ctx, pots, time) {
   for (const pot of pots) {
@@ -283,13 +269,6 @@ function drawPlantStatusDots(ctx, pots, time) {
 }
 
 const CARD = { w: 128, h: 74, gapAbovePot: 62 }; // clears the hydration bar and the E prompt
-const STAGE_COLORS = {
-  SEED: '#c9a26b',
-  SPROUT: '#a6ff9d',
-  GROWING: '#5dffa0',
-  MATURE: '#7dfcff',
-  WILTED: '#ff6b6b',
-};
 
 /** Stage name plus hydration, light exposure and growth progress bars. */
 function drawPlantCard(ctx, pot) {
@@ -391,34 +370,8 @@ function drawWaterDrop(ctx, x, y, color) {
   ctx.fill();
 }
 
-// ---------- Resource meters (placeholder until the HUD phase) ----------
-const METER = { x: 46, y: 46, w: 150, h: 10, gap: 22 };
+// Colors for the small in-world meters (plant card, carried water).
 const METER_COLORS = { water: '#4fb4ff', light: '#ffd35d', track: 'rgba(255, 255, 255, 0.12)', low: '#ff6b6b' };
-const LOW_RATIO = 0.2;
-
-function drawResourceMeters(ctx, resources) {
-  if (!resources) return;
-  drawMeter(ctx, 0, 'TANK', resources.water, METER_COLORS.water);
-  drawMeter(ctx, 1, 'LIGHT', resources.light, METER_COLORS.light);
-}
-
-function drawMeter(ctx, row, label, pool, color) {
-  const y = METER.y + row * METER.gap;
-  const ratio = pool.max > 0 ? pool.amount / pool.max : 0;
-
-  ctx.fillStyle = METER_COLORS.track;
-  ctx.fillRect(METER.x + 46, y, METER.w, METER.h);
-  ctx.fillStyle = ratio <= LOW_RATIO ? METER_COLORS.low : color;
-  ctx.fillRect(METER.x + 46, y, METER.w * ratio, METER.h);
-
-  ctx.font = `bold 11px ${MONO}`;
-  ctx.textBaseline = 'middle';
-  ctx.textAlign = 'left';
-  ctx.fillStyle = color;
-  ctx.fillText(label, METER.x, y + METER.h / 2);
-  ctx.fillStyle = COLORS.text;
-  ctx.fillText(`${Math.ceil(pool.amount)}/${pool.max}`, METER.x + 52 + METER.w, y + METER.h / 2);
-}
 
 function drawLastAction(ctx, state) {
   const last = state.feedback.lastAction;

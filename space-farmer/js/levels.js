@@ -26,6 +26,7 @@ export function slotRow({ count, centerX, spacing, y = FLOOR_Y }) {
 // ---------- Level layouts ----------
 export const LEVEL_LAYOUTS = Object.freeze({
   1: {
+    name: 'Tutorial Pod',
     slots: slotRow({ count: 4, centerX: 590, spacing: 110 }),
     plants: [SEED, SPROUT, GROWING, MATURE],
     tank: { x: 50 },
@@ -36,6 +37,7 @@ export const LEVEL_LAYOUTS = Object.freeze({
     resources: { water: { max: 250, start: 250 } }, // tutorial: a little extra water
   },
   2: {
+    name: 'Rationed Bay',
     slots: slotRow({ count: 6, centerX: 590, spacing: 92 }),
     plants: [SEED, SPROUT, { stage: GROWING, hydration: 10 }, MATURE, null, { stage: WILTED, progress: 100 }],
     tank: { x: 50 },
