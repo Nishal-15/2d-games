@@ -12,6 +12,7 @@ import { WIDTH, CONFIG } from './config.js';
 import { TOTAL_LEVELS } from './levels.js';
 import { TUTORIAL_STEPS, currentStep, isStepCompleting } from './tutorial.js';
 import { FLARE_PHASES, secondsToFlare } from './environment.js';
+import { secondsToDebris } from './debris.js';
 import { CONDITIONS } from './growth.js';
 import { THRESHOLD_COLORS, thresholdColor, CONDITION_INFO, SEVERITY_COLORS, STAGE_COLORS } from './palette.js';
 
@@ -66,7 +67,8 @@ function drawEnvironmentPanel(ctx, state) {
   const w = 206;
   const rowH = 16;
   const flareRows = env.hazards.solarFlares ? 1 : 0;
-  const h = 22 + (state.switches.length + flareRows) * rowH;
+  const debrisRows = state.debris ? 1 : 0;
+  const h = 22 + (state.switches.length + flareRows + debrisRows) * rowH;
   drawPanel(ctx, x, y, w, h);
   drawLabel(ctx, 'STATION SWITCHES', x + PANEL_PAD, y + 12, 9);
 
@@ -87,6 +89,27 @@ function drawEnvironmentPanel(ctx, state) {
   });
 
   if (flareRows) drawFlareForecast(ctx, state, x + PANEL_PAD, y + 28 + state.switches.length * rowH);
+  if (debrisRows) drawDebrisForecast(ctx, state, x + PANEL_PAD, y + 28 + (state.switches.length + flareRows) * rowH);
+}
+
+/** "debris in 9s" → blinking "⚠ DEBRIS → SLOT 3" while one is telegraphed or in flight. */
+function drawDebrisForecast(ctx, state, x, y) {
+  const debris = state.debris;
+  const inFlight = debris.active[0];
+  const target = debris.warning?.target ?? inFlight?.target;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.font = `bold 10px ${MONO}`;
+
+  if (target) {
+    if (Math.sin(state.animTime * 10) < -0.2) return; // blink
+    ctx.fillStyle = THRESHOLD_COLORS.red;
+    ctx.fillText(`⚠ DEBRIS → SLOT ${target.slotIndex + 1} · INTERCEPT`, x, y);
+    return;
+  }
+  const seconds = secondsToDebris(debris, state.timerMax - state.timer);
+  ctx.fillStyle = STYLE.dim;
+  ctx.fillText(seconds === null ? 'no more debris' : `debris in ${Math.ceil(seconds)}s`, x, y);
 }
 
 /** "Solar flare in 12s" → blinking red warning → orange "FLARE 4s" (green if the shield blocks it). */

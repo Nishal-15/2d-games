@@ -3,7 +3,7 @@
  * Owns the canvas, runs the loop, polls input once per frame and
  * routes update/render by GameState.current.
  */
-import { WIDTH, HEIGHT, RESOURCE_RULES, PLANT_RULES } from './config.js';
+import { WIDTH, HEIGHT, RESOURCE_RULES, PLANT_RULES, CONFIG } from './config.js';
 import { drawHUD } from './hud.js';
 import { STAT_MAX } from './plant.js';
 import { createLoop } from './loop.js';
@@ -13,13 +13,14 @@ import {
 } from './state.js';
 import { resetRun, loadLevel, isFinalLevel } from './levels.js';
 import { updateTutorial } from './tutorial.js';
-import { scoreStage, scoreWilt, scoreWaste } from './scoring.js';
+import { scoreStage, scoreWilt, scoreWaste, scoreDebrisCatch } from './scoring.js';
 import { spawnPopup, updatePopups, formatPoints, POPUP_COLORS } from './popups.js';
 import { findNearestPot, playerNearSprite, distanceToSprite } from './collision.js';
 import { updateEnvironment, modifiersFor, isSwitchOn, canTurnOn } from './environment.js';
 import { SWITCH_TYPES } from './switches.js';
 import { updateGrowth } from './growth.js';
-import { spawnPour, updateParticles } from './particles.js';
+import { spawnPour, spawnSparks, updateParticles } from './particles.js';
+import { updateDebris } from './debris.js';
 import {
   useCanister, canUseLight, fillCanister, isCanisterFull, isSupplyEmpty, updateResources, fillRatio,
 } from './resources.js';
@@ -87,6 +88,7 @@ function updatePlaying(dt) {
   handleResourceActions(dt, lamp);
   syncResourceVisuals(player, tank);
   announceGrowthEvents(updateGrowth(dt, pots, lamp, (pot) => modifiersFor(pot, GameState)));
+  resolveDebrisEvents(updateDebris(dt, GameState.timerMax - GameState.timer, GameState));
   updateParticles(GameState.particles, dt);
   updatePopups(GameState.popups, dt);
 
@@ -131,6 +133,53 @@ function checkLevelEnd() {
   if (mature >= GameState.requiredMature) completeLevel();
   else if (alive < GameState.requiredMature) loseLevel(`Too many plants died: ${alive} left, ${GameState.requiredMature} needed`);
   else if (GameState.timer <= 0) loseLevel(`Out of time: ${mature} of ${GameState.requiredMature} plants matured`);
+}
+
+// ---------- Space debris ----------
+const SPARK_COLORS = { caught: '#ffd35d', hit: '#ff8a5d' };
+
+/**
+ * Catch: +points, knockback in the debris' direction, some canister water spills.
+ * Hit: the plant loses hydration and some growth.
+ */
+function resolveDebrisEvents(events) {
+  const rules = CONFIG.debris;
+  const { player } = GameState.entities;
+
+  for (const event of events) {
+    const { piece } = event;
+    switch (event.type) {
+      case 'warning':
+        recordAction(`⚠ Debris incoming → slot ${event.target.slotIndex + 1}: intercept it!`);
+        break;
+
+      case 'caught': {
+        const points = scoreDebrisCatch(GameState.levelScore);
+        refreshScore();
+        player.vx = Math.sign(piece.vx || 1) * rules.playerKnockback;
+        player.vy = -90;
+        const spilled = Math.min(rules.canisterSpill, GameState.resources.canister.amount);
+        if (spilled > 0) useCanister(spilled);
+        spawnSparks(GameState.particles, piece.centerX, piece.centerY, SPARK_COLORS.caught, 12);
+        spawnPopup(GameState.popups, piece.centerX, piece.centerY - 16, points, { text: `+${points} caught!` });
+        recordAction(`Debris intercepted (+${points})${spilled > 0 ? `, ${Math.round(spilled)} water spilled` : ''}`);
+        break;
+      }
+
+      case 'hit-plant': {
+        const plant = event.pot.plant;
+        plant.addWater(-rules.plantHydrationLoss);
+        const lost = plant.setBack(rules.plantProgressLoss);
+        spawnSparks(GameState.particles, piece.centerX, piece.centerY, SPARK_COLORS.hit, 14);
+        spawnPopup(GameState.popups, event.pot.centerX, event.pot.y + 10, 0, {
+          text: `−${rules.plantHydrationLoss} water${lost > 0 ? `, −${Math.round(lost)}% growth` : ''}`,
+          color: POPUP_COLORS.loss,
+        });
+        recordAction(`Debris hit slot ${event.pot.slotIndex + 1}!`);
+        break;
+      }
+    }
+  }
 }
 
 // ---------- Environment ----------
@@ -401,7 +450,9 @@ function render() {
       break;
   }
 
-  if (inWorld && GameState.debug.showHitboxes) ui.drawHitboxes(ctx, GameState, sprites);
+  if (inWorld && GameState.debug.showHitboxes) {
+    ui.drawHitboxes(ctx, GameState, [...sprites, ...(GameState.debris?.active ?? [])]);
+  }
   if (GameState.debug.show) ui.drawDebugPanel(ctx, GameState, loop.fps, inputView);
 }
 

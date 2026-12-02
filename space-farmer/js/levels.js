@@ -14,6 +14,7 @@
  *   resources       starting amounts and caps:
  *                   { water: { max, start }, light: { max, start }, canister: { capacity, start } }
  *   hazards         { cold, humid, solarFlares } — environment problems (environment.js)
+ *   debris          optional { seed, firstAt, minGap, maxGap }: seeded space-debris schedule (debris.js)
  *   switches        wall levers the player toggles with E ({ id, type, label, x, startsOn });
  *                   type is a SWITCH_TYPES value: heater, vent or shield
  *   tank, player, lamp   positions ({ x } / { y, angle })
@@ -25,6 +26,7 @@ import { createLevelScore } from './scoring.js';
 import { resetTutorial } from './tutorial.js';
 import { WallSwitch, SWITCH_TYPES } from './switches.js';
 import { createEnvironment } from './environment.js';
+import { createDebrisState } from './debris.js';
 import { Player } from './player.js';
 import { Plant, PLANT_STAGES } from './plant.js';
 import { PlantPot, POT_WIDTH, POT_HEIGHT } from './pot.js';
@@ -64,6 +66,8 @@ export const LEVELS = deepFreeze({
       canister: { capacity: 30, start: 0 },
     },
     hazards: { cold: true, humid: true, solarFlares: true },
+    // Seeded debris schedule: same seed → same pieces, times and targets every attempt.
+    debris: { seed: 20260192, firstAt: 15, minGap: 16, maxGap: 24 },
     switches: [
       { id: 'heater', type: SWITCH_TYPES.HEATER, label: 'Heater', x: 205, startsOn: false },
       { id: 'vent', type: SWITCH_TYPES.VENT, label: 'Vent', x: 265, startsOn: false },
@@ -114,6 +118,7 @@ export function loadLevel(n) {
   GameState.entities = buildScene(level);
   GameState.switches = GameState.entities.switches;
   GameState.environment = createEnvironment(level.hazards);
+  GameState.debris = createDebrisState(level.debris, level.timer);
   GameState.nearbySwitch = null;
   GameState.loseReason = null;
 
@@ -200,6 +205,13 @@ export function validateLevel(n, level) {
   for (const [pool, { max, start, capacity }] of Object.entries(level.resources ?? {})) {
     const cap = max ?? capacity;
     if (start > cap) warn(`${pool} starts at ${start}, above its cap ${cap}`);
+  }
+  if (level.debris) {
+    const { seed, minGap, maxGap } = level.debris;
+    if (!Number.isInteger(seed)) warn('debris.seed must be an integer so the schedule is repeatable');
+    if (!(minGap > CONFIG.debris.telegraph && maxGap >= minGap)) {
+      warn(`debris gaps must exceed the ${CONFIG.debris.telegraph}s warning and maxGap ≥ minGap`);
+    }
   }
   validateSlots(n, slots, warn);
 }

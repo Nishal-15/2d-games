@@ -116,6 +116,18 @@ export class Plant {
     return this.growthStage !== before;
   }
 
+  /**
+   * Knock growth back by `amount`, but never below the start of the current stage
+   * (damage slows a plant down; it doesn't un-sprout it).
+   * @returns {number} progress actually lost
+   */
+  setBack(amount) {
+    const floor = STAGE_PROGRESS[this.growthStage];
+    const before = this.progress;
+    this.progress = Math.max(floor, before - amount);
+    return before - this.progress;
+  }
+
   /** Wilting is death: permanent, and the plant stops growing. */
   wilt() {
     this.wilted = true;

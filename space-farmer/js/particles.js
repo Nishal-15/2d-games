@@ -50,6 +50,28 @@ function spawnSplash(particles, x, y) {
   }
 }
 
+/** Burst of short-lived sparks (debris impacts). Visual only, so plain Math.random is fine. */
+export function spawnSparks(particles, x, y, color, count = 10) {
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 60 + Math.random() * 120;
+    const life = 0.25 + Math.random() * 0.25;
+    particles.push({
+      kind: 'spark',
+      x,
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 40,
+      gravity: SPLASH_GRAVITY * 0.6,
+      delay: 0,
+      life,
+      maxLife: life,
+      size: 2,
+      color,
+    });
+  }
+}
+
 export function updateParticles(particles, dt) {
   // Backwards so removal is safe; splashes added at the end start moving next frame.
   for (let i = particles.length - 1; i >= 0; i--) {
@@ -83,7 +105,7 @@ export function drawParticles(ctx, particles) {
       ctx.fillRect(p.x - 0.5, p.y - p.size * 0.6, 1, 1);
     } else {
       ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
-      ctx.fillStyle = COLORS.splash;
+      ctx.fillStyle = p.color ?? COLORS.splash;
       ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
     }
   }

@@ -8,6 +8,7 @@ import { drawPopups, formatPoints } from './popups.js';
 import { breakdownRows } from './scoring.js';
 import { drawStation, drawSlots, VIEWPORT } from './station.js';
 import { FLARE_PHASES, isPlantCold } from './environment.js';
+import { drawDebris } from './debris.js';
 import { rectsOverlap, boundsCenter } from './collision.js';
 import { CONDITIONS, wiltCountdown } from './growth.js';
 import { CONDITION_INFO, SEVERITY_COLORS, STAGE_COLORS } from './palette.js';
@@ -108,6 +109,7 @@ export function drawPlaying(ctx, state, inputView, sprites) {
   drawStation(ctx, state.animTime, state.environment);
   drawSlots(ctx, state.entities?.slots ?? []);
   for (const sprite of sprites) sprite.draw(ctx);
+  drawDebris(ctx, state.debris, state.animTime);
   drawFlareRays(ctx, state);
   drawColdIndicators(ctx, state);
   drawPlantLightGlow(ctx, state.entities?.pots ?? []);

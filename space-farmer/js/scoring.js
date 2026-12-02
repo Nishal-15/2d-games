@@ -16,6 +16,8 @@ export function createLevelScore() {
   return {
     stagePoints: 0,
     stageCount: 0,
+    debrisCaught: 0,
+    debrisPoints: 0,
     wastedWater: 0,  // water units
     wastePenalty: 0, // points (positive number, subtracted)
     wiltCount: 0,
@@ -33,6 +35,13 @@ export function scoreStage(levelScore, stage) {
   const points = CONFIG.scoring.stagePoints[stage] ?? 0;
   levelScore.stagePoints += points;
   levelScore.stageCount += 1;
+  return points;
+}
+
+export function scoreDebrisCatch(levelScore) {
+  const points = CONFIG.scoring.debrisCaught;
+  levelScore.debrisCaught += 1;
+  levelScore.debrisPoints += points;
   return points;
 }
 
@@ -65,7 +74,7 @@ export function scoreEndBonuses(levelScore, { waterLeft, timeLeft }) {
 }
 
 export function levelTotal(levelScore) {
-  return levelScore.stagePoints + levelScore.waterBonus + levelScore.timeBonus
+  return levelScore.stagePoints + levelScore.debrisPoints + levelScore.waterBonus + levelScore.timeBonus
     - levelScore.wastePenalty - levelScore.wiltPenalty;
 }
 
@@ -77,6 +86,9 @@ export function breakdownRows(levelScore) {
   const rows = [
     { label: 'Growth stages', detail: `${levelScore.stageCount} reached`, points: levelScore.stagePoints },
   ];
+  if (levelScore.debrisCaught > 0) {
+    rows.push({ label: 'Debris caught', detail: `${levelScore.debrisCaught} pieces`, points: levelScore.debrisPoints });
+  }
   if (levelScore.finished) {
     rows.push(
       { label: 'Water left', detail: `${levelScore.waterLeft} units`, points: levelScore.waterBonus },

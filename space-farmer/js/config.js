@@ -110,9 +110,20 @@ export const ENVIRONMENT_RULES = Object.freeze({
   minEnergyToSwitchOn: 3,    // battery needed to turn on a switch that costs energy
 });
 
+// ---------- Space debris (collision hazard; schedule comes from a seed in the level data) ----------
+export const DEBRIS_RULES = Object.freeze({
+  telegraph: 1.5,           // seconds of warning (blinking breach + path preview) before each piece
+  speed: 95,                // px/s drift speed: slow enough to react, low gravity
+  plantHydrationLoss: 15,   // a hit plant loses this much hydration…
+  plantProgressLoss: 10,    // …and this much growth (never drops below its current stage)
+  playerKnockback: 170,     // px/s shove when the player catches a piece
+  canisterSpill: 5,         // water knocked out of the canister on a catch
+});
+
 // ---------- Scoring ----------
 export const SCORE_RULES = Object.freeze({
   stagePoints: { SPROUT: 10, GROWING: 25, MATURE: 100 }, // each time a plant reaches a stage
+  debrisCaught: 15,        // intercepting a piece of debris before it hits a plant
   waterLeftBonus: 0.5,     // end of level: points per unit of water left (tank + canister)
   timeLeftBonus: 2,        // end of level: points per whole second left on the timer
   wastedWaterPenalty: 1,   // points lost per unit of water that overflowed a full plant
@@ -155,6 +166,7 @@ export const CONFIG = Object.freeze({
   growth: GROWTH_RULES,
   lamp: LAMP_RULES,
   environment: ENVIRONMENT_RULES,
+  debris: DEBRIS_RULES,
   scoring: SCORE_RULES,
   plant: PLANT_RULES,
   resources: RESOURCE_RULES,

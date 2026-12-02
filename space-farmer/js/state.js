@@ -52,6 +52,7 @@ export const GameState = {
   entities: null,      // { slots, pots, player, tank, lamp }
   switches: [],        // WallSwitch sprites (same array as entities.switches)
   environment: null,   // hazards, flare cycle and shield shutter (environment.js)
+  debris: null,        // seeded debris schedule + pieces in flight (debris.js), or null
   nearbySwitch: null,  // wall switch in reach, or null
   loseReason: null,    // why the level was lost, shown on the LOSE screen
   nearbyPot: null,     // pot within the player's interaction radius (closest), or null
