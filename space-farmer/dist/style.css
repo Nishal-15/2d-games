@@ -1,0 +1,60 @@
+/* ---------- Page: dark space theme ---------- */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden; /* the canvas always fits: no scrollbars */
+}
+
+body {
+  background-color: #05060f;
+  /* Layered radial gradients give a nebula glow plus a few fixed "stars". */
+  background-image:
+    radial-gradient(1px 1px at 12% 18%, #ffffffcc, transparent),
+    radial-gradient(1px 1px at 78% 32%, #ffffffaa, transparent),
+    radial-gradient(1.5px 1.5px at 42% 82%, #ffffffbb, transparent),
+    radial-gradient(1px 1px at 88% 74%, #ffffff99, transparent),
+    radial-gradient(1px 1px at 22% 62%, #ffffff88, transparent),
+    radial-gradient(ellipse at 20% 10%, #1b1f4a 0%, transparent 55%),
+    radial-gradient(ellipse at 85% 90%, #2a0f3d 0%, transparent 50%);
+  color: #cfd6ff;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+/* ---------- Layout: center the canvas both ways ---------- */
+.stage {
+  height: 100vh;
+  height: 100dvh; /* mobile browsers: account for collapsing toolbars */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ---------- Canvas ----------
+   display.js sets the exact size (largest 16:9 box that fits, minus a 16px margin)
+   and the high-DPI backing store. The rules below give the same fit before the
+   script runs, so the page never jumps. No CSS border: a border would offset the
+   pointer mapping, so the frame is a box-shadow ring instead. */
+#game {
+  display: block;
+  width: min(calc(100vw - 32px), calc((100vh - 32px) * 16 / 9));
+  aspect-ratio: 16 / 9;
+  height: auto;
+  background: #0a0c1f;
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px #2c3370, 0 0 40px #3b4bff33, 0 0 4px #000;
+  touch-action: none; /* taps aim the lamp instead of scrolling / zooming the page */
+}
+
+/* Shown only if JavaScript is disabled. */
+.noscript {
+  position: fixed;
+  inset: auto 0 16px;
+  text-align: center;
+}

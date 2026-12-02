@@ -1,0 +1,14 @@
+{
+  "name": "space-farmer",
+  "version": "1.0.0",
+  "description": "Grow plants to maturity on a space station with limited light and water. HTML5 Canvas + vanilla JavaScript.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "serve": "npx --yes serve ."
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="description" content="Space Farmer: grow plants to maturity on a space station with limited light and water." />
+  <meta name="theme-color" content="#05060f" />
+  <title>Space Farmer</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="stage">
+    <!-- The game draws at a fixed 960×540; display.js fits it to the window and handles high-DPI. -->
+    <canvas id="game" width="960" height="540" aria-label="Space Farmer game">
+      Your browser does not support HTML5 Canvas.
+    </canvas>
+  </main>
+  <noscript><p class="noscript">Space Farmer needs JavaScript enabled.</p></noscript>
+  <!-- Bundled build: one classic script, works from file:// and any static host. -->
+  <script src="game.js"></script>
+</body>
+</html>

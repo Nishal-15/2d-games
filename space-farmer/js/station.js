@@ -10,6 +10,7 @@
  */
 import { WIDTH, HEIGHT, FLOOR_Y, CEILING_Y, PILLAR_W } from './config.js';
 import { THEME, drawGlow } from './theme.js';
+import { getRenderScale } from './display.js';
 
 // ---------- Layout ----------
 export const VIEWPORT = Object.freeze({ x: 250, y: 66, w: 460, h: 190, radius: 18 });
@@ -60,7 +61,7 @@ const COLORS = {
 export function drawStation(ctx, time, environment = null) {
   drawViewportSpace(ctx, time);
   if (environment?.hazards.solarFlares) drawViewportHazards(ctx, time, environment);
-  ctx.drawImage(getStaticLayer(), 0, 0); // window frame sits on top of the shutter
+  ctx.drawImage(getStaticLayer(), 0, 0, WIDTH, HEIGHT); // window frame sits on top of the shutter
   drawStatusLights(ctx, time);
 }
 
@@ -227,13 +228,22 @@ function drawStatusLights(ctx, time) {
 
 // ---------- Static layer (painted once) ----------
 let staticLayer = null;
+let staticLayerScale = 0;
 
+/**
+ * The never-changing parts of the station, painted once at the current render scale
+ * (so they stay crisp on high-DPI screens) and repainted only if that scale changes.
+ */
 function getStaticLayer() {
-  if (!staticLayer) {
+  const scale = getRenderScale();
+  if (!staticLayer || staticLayerScale !== scale) {
     staticLayer = document.createElement('canvas');
-    staticLayer.width = WIDTH;
-    staticLayer.height = HEIGHT;
-    paintStaticLayer(staticLayer.getContext('2d'));
+    staticLayer.width = Math.round(WIDTH * scale);
+    staticLayer.height = Math.round(HEIGHT * scale);
+    const layerCtx = staticLayer.getContext('2d');
+    layerCtx.scale(scale, scale);
+    paintStaticLayer(layerCtx);
+    staticLayerScale = scale;
   }
   return staticLayer;
 }

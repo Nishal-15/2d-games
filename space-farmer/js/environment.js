@@ -109,10 +109,6 @@ export function secondsToFlare(env) {
   return env.flareTimer + CONFIG.environment.flare.warning;
 }
 
-export function isFlareActive(env) {
-  return env?.hazards.solarFlares && env.flarePhase === FLARE_PHASES.ACTIVE;
-}
-
 // ---------- Effects on plants ----------
 /**
  * How much of the viewport's sunlight / flare reaches a pot: 1 under the window,

@@ -2,19 +2,33 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="description" content="Space Farmer: grow plants to maturity on a space station with limited light and water." />
+  <meta name="theme-color" content="#05060f" />
   <title>Space Farmer</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <main class="stage">
-    <!-- Internal resolution is fixed at 960x540; CSS scales it down on small screens. -->
-    <canvas id="game" width="960" height="540">
+    <!-- The game draws at a fixed 960×540; display.js fits it to the window and handles high-DPI. -->
+    <canvas id="game" width="960" height="540" aria-label="Space Farmer game">
       Your browser does not support HTML5 Canvas.
     </canvas>
   </main>
+  <noscript><p class="noscript">Space Farmer needs JavaScript enabled.</p></noscript>
 
-  <!-- ES module entry point. Must be served over http(s), not file://. -->
+  <!--
+    Development entry: native ES modules (needs http(s) — e.g. GitHub Pages, Vercel or a local server).
+    Browsers block modules on file://, so when this page is opened by double-clicking it,
+    the bundled single-file build (dist/game.js, made by tools/build.mjs) is loaded instead.
+  -->
   <script type="module" src="js/game.js"></script>
+  <script>
+    if (location.protocol === 'file:') {
+      var bundle = document.createElement('script');
+      bundle.src = 'dist/game.js';
+      document.body.appendChild(bundle);
+    }
+  </script>
 </body>
 </html>

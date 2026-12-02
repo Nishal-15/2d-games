@@ -6,11 +6,11 @@
  *   wasPressed(action)   went down since the last frame (once per press, ignores auto-repeat)
  *   wasReleased(action)  went up since the last frame
  *   getMoveVector()      normalized {x, y} from WASD / arrows
- *   pointer              canvas-space mouse position, button state and click edges
+ *   pointer              mouse position in logical game coordinates (960×540), button state and click edges
  * endFrame() must run once after each update so "just pressed" lasts exactly one frame.
  * Presses between two processed frames (FPS cap) are kept, not lost.
  */
-import { ACTIONS } from './config.js';
+import { ACTIONS, WIDTH, HEIGHT } from './config.js';
 
 // ---------- Keyboard state (KeyboardEvent.code values) ----------
 const held = new Set();
@@ -138,9 +138,11 @@ function onPointerUp(event) {
 
 /** Convert page coordinates to canvas pixels (the canvas may be CSS-scaled). */
 function updatePointerPosition(event) {
+  // Map page pixels onto the game's fixed logical coordinates (not the backing store,
+  // which is larger on high-DPI screens — see display.js).
   const rect = canvasEl.getBoundingClientRect();
-  const scaleX = canvasEl.width / canvasEl.clientWidth;
-  const scaleY = canvasEl.height / canvasEl.clientHeight;
+  const scaleX = WIDTH / canvasEl.clientWidth;
+  const scaleY = HEIGHT / canvasEl.clientHeight;
   pointer.x = (event.clientX - rect.left - canvasEl.clientLeft) * scaleX;
   pointer.y = (event.clientY - rect.top - canvasEl.clientTop) * scaleY;
   pointer.over = true;

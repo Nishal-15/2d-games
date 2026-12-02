@@ -28,6 +28,7 @@ import { spawnPour, spawnSparks, spawnGrowthBurst, updateParticles } from './par
 import { initAudio, playSound, toggleMute } from './audio.js';
 import { addShake, updateShake, drawTransition, drawVignette } from './effects.js';
 import { handleDevInput, applyDevToggles, drawDevPanel, timerStep } from './devtools.js';
+import { initDisplay, beginFrame } from './display.js';
 import { updateDebris } from './debris.js';
 import {
   useCanister, canUseLight, fillCanister, isCanisterFull, isSupplyEmpty, updateResources, fillRatio,
@@ -38,6 +39,7 @@ import * as ui from './ui.js';
 // ---------- Canvas setup ----------
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
+initDisplay(canvas); // fit the window, sharp on high-DPI screens
 input.initInput(canvas);
 initAudio(); // sound unlocks on the first key press / click (browser autoplay rules)
 loadAssets(); // non-blocking: sprites draw procedurally until (and unless) images arrive
@@ -490,9 +492,8 @@ function syncResourceVisuals(player, tank) {
 }
 
 /**
- * E at the dispenser: start/stop filling the canister.   E at a pot: pour from the canister.
- * Space: switch the grow lamp on/off.
- * Pouring only spends water for now; plant growth reacts in a later phase.
+ * E at the dispenser: start/stop filling the canister.   E at a pot: pour from the canister
+ * (raises that plant's hydration).   Space: switch the grow lamp on/off.
  */
 function handleResourceActions(dt, lamp) {
   if (GameState.fillingCanister) continueFilling(dt);
@@ -632,6 +633,7 @@ function recordAction(label) {
 // ---------- Render ----------
 /** Draw the current state. Never mutates game state. */
 function render() {
+  beginFrame(ctx); // logical 960×540 coordinates → device pixels
   ctx.clearRect(0, 0, WIDTH, HEIGHT);
   const inputView = input.snapshot();
   const sprites = getDrawList();
