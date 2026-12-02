@@ -20,21 +20,36 @@ export const CONDITIONS = Object.freeze({
   THIRSTY: 'THIRSTY',         // not growing: hydration too low
   DARK: 'DARK',               // not growing: light too low
   DRYING: 'DRYING',           // hydration at 0, wilt countdown running
+  COLD: 'COLD',               // not growing: cold-sensitive and the heater is off
+  FLARE: 'FLARE',             // not growing: scorched by a solar flare
   MATURE: 'MATURE',
   DEAD: 'DEAD',
 });
 
 /**
+ * Per-plant adjustments from the environment (environment.js). Neutral by default.
+ *   ambient      extra light intensity (0..1) added to the lamp's, e.g. sunlight
+ *   decayFactor  multiplies hydration decay (humid air < 1, vent > 1)
+ *   growthFactor multiplies the growth rate (0 = stalled)
+ *   extraDrain   extra hydration lost per second (solar flare)
+ *   reason       condition to report when growthFactor holds growth back
+ */
+export const NEUTRAL_MODIFIERS = Object.freeze({ ambient: 0, decayFactor: 1, growthFactor: 1, extraDrain: 0, reason: null });
+
+/**
  * Apply the growth rules to every pot.
+ * @param {(pot) => object} [getModifiers]  environment modifiers per pot
  * @returns {Array<{ pot, type: 'stage'|'wilted', stage?: string }>} things worth telling the player
  */
-export function updateGrowth(dt, pots, lamp) {
+export function updateGrowth(dt, pots, lamp, getModifiers = () => NEUTRAL_MODIFIERS) {
   const events = [];
   for (const pot of pots) {
     const plant = pot.plant;
     if (!plant) continue;
-    pot.lightIntensity = lightIntensityAt(pot, lamp); // also read by the UI glow
-    const event = updatePlant(plant, dt, pot.lightIntensity);
+    const mods = getModifiers(pot);
+    // Total light reaching the plant: lamp beam + ambient (e.g. sunlight), capped at full.
+    pot.lightIntensity = Math.min(1, lightIntensityAt(pot, lamp) + mods.ambient); // also read by the UI glow
+    const event = updatePlant(plant, dt, pot.lightIntensity, mods);
     if (event) events.push({ pot, ...event });
   }
   return events;
@@ -48,10 +63,11 @@ export function lightIntensityAt(pot, lamp) {
 
 /**
  * One plant, one frame.
- * @param {number|boolean} light  lamp intensity at the plant, 0..1 (true/false accepted)
+ * @param {number|boolean} light  light intensity at the plant, 0..1 (true/false accepted)
+ * @param {object} [mods]  environment modifiers (see NEUTRAL_MODIFIERS)
  * @returns {null | { type: 'stage', stage: string } | { type: 'wilted' }}
  */
-export function updatePlant(plant, dt, light, rules = CONFIG.growth) {
+export function updatePlant(plant, dt, light, mods = NEUTRAL_MODIFIERS, rules = CONFIG.growth) {
   if (plant.wilted) {
     setCondition(plant, CONDITIONS.DEAD, 0);
     return null;
@@ -62,14 +78,19 @@ export function updatePlant(plant, dt, light, rules = CONFIG.growth) {
   }
 
   updateLightExposure(plant, Number(light), dt, rules);
-  plant.hydration = clamp(plant.hydration - rules.hydrationDecay * dt);
+  const loss = rules.hydrationDecay * mods.decayFactor + mods.extraDrain;
+  plant.hydration = clamp(plant.hydration - loss * dt);
 
   if (updateDrying(plant, dt, rules)) {
     setCondition(plant, CONDITIONS.DEAD, 0);
     return { type: 'wilted' };
   }
 
-  const { rate, condition } = growthRate(plant, rules);
+  let { rate, condition } = growthRate(plant, rules);
+  if (rate > 0 && mods.growthFactor < 1) {
+    rate *= mods.growthFactor;
+    condition = mods.reason ?? condition;
+  }
   setCondition(plant, plant.dryTime > 0 ? CONDITIONS.DRYING : condition, rate);
   if (rate > 0 && plant.grow(rate * dt)) return { type: 'stage', stage: plant.stage };
   return null;

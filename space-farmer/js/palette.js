@@ -35,6 +35,8 @@ export const CONDITION_INFO = Object.freeze({
   [CONDITIONS.THIRSTY]: { text: 'Stalled: needs water', severity: 'bad' },
   [CONDITIONS.DARK]: { text: 'Stalled: needs light', severity: 'bad' },
   [CONDITIONS.DRYING]: { text: 'Drying out!', severity: 'bad' },
+  [CONDITIONS.COLD]: { text: 'Stalled: too cold (heater)', severity: 'bad' },
+  [CONDITIONS.FLARE]: { text: 'Scorched: solar flare!', severity: 'bad' },
   [CONDITIONS.MATURE]: { text: 'Ready to harvest', severity: 'done' },
   [CONDITIONS.DEAD]: { text: 'Dead', severity: 'dead' },
 });

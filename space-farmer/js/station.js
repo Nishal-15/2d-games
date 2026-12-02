@@ -50,11 +50,51 @@ const COLORS = {
 };
 
 // ---------- Public API ----------
-/** Full station backdrop. `time` = seconds of unpaused game time. */
-export function drawStation(ctx, time) {
+/**
+ * Full station backdrop. `time` = seconds of unpaused game time.
+ * @param {object} [environment]  flare phase + shield shutter (environment.js), if the level has them
+ */
+export function drawStation(ctx, time, environment = null) {
   drawViewportSpace(ctx, time);
-  ctx.drawImage(getStaticLayer(), 0, 0);
+  if (environment?.hazards.solarFlares) drawViewportHazards(ctx, time, environment);
+  ctx.drawImage(getStaticLayer(), 0, 0); // window frame sits on top of the shutter
   drawStatusLights(ctx, time);
+}
+
+// ---------- Viewport: solar flares and the shade-shield shutter ----------
+const FLARE_COLORS = { warning: [255, 80, 60], active: [255, 200, 120] };
+const SHUTTER = { slat: '#4a5486', slatEdge: '#2a3156', slatHeight: 14 };
+
+/** Red pulse while a flare is coming, blinding glare while it hits, shutter rolled over the glass. */
+function drawViewportHazards(ctx, time, environment) {
+  const v = VIEWPORT;
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(v.x, v.y, v.w, v.h, v.radius);
+  ctx.clip();
+
+  const phase = environment.flarePhase;
+  if (phase === 'WARNING' || phase === 'ACTIVE') {
+    const [r, g, b] = phase === 'ACTIVE' ? FLARE_COLORS.active : FLARE_COLORS.warning;
+    const strength = phase === 'ACTIVE' ? 0.75 + 0.15 * Math.sin(time * 20) : 0.25 + 0.2 * Math.sin(time * 8);
+    const glare = ctx.createRadialGradient(v.x + v.w * 0.75, v.y + v.h * 0.3, 10, v.x + v.w * 0.75, v.y + v.h * 0.3, v.w);
+    glare.addColorStop(0, `rgba(255, 255, 255, ${strength})`);
+    glare.addColorStop(0.3, `rgba(${r}, ${g}, ${b}, ${strength * 0.8})`);
+    glare.addColorStop(1, `rgba(${r}, ${g}, ${b}, ${strength * 0.25})`);
+    ctx.fillStyle = glare;
+    ctx.fillRect(v.x, v.y, v.w, v.h);
+  }
+
+  // Shutter: slats roll down from the top as the shield closes.
+  const covered = v.h * environment.shutter;
+  for (let y = v.y; y < v.y + covered; y += SHUTTER.slatHeight) {
+    const h = Math.min(SHUTTER.slatHeight, v.y + covered - y);
+    ctx.fillStyle = SHUTTER.slat;
+    ctx.fillRect(v.x, y, v.w, h);
+    ctx.fillStyle = SHUTTER.slatEdge;
+    ctx.fillRect(v.x, y + h - 2, v.w, 2);
+  }
+  ctx.restore();
 }
 
 /**

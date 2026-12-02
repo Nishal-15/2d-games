@@ -11,6 +11,7 @@
 import { WIDTH, CONFIG } from './config.js';
 import { TOTAL_LEVELS } from './levels.js';
 import { TUTORIAL_STEPS, currentStep, isStepCompleting } from './tutorial.js';
+import { FLARE_PHASES, secondsToFlare } from './environment.js';
 import { CONDITIONS } from './growth.js';
 import { THRESHOLD_COLORS, thresholdColor, CONDITION_INFO, SEVERITY_COLORS, STAGE_COLORS } from './palette.js';
 
@@ -43,8 +44,70 @@ export function drawHUD(ctx, state) {
   drawResourcePanel(ctx, state);
   drawLevelBadge(ctx, state);
   drawStatusPanel(ctx, state);
+  drawEnvironmentPanel(ctx, state);
   drawTutorial(ctx, state);
   ctx.restore();
+}
+
+// ---------- Left, under the meters: wall switches + solar flare forecast ----------
+const SWITCH_EFFECTS = {
+  heater: { on: () => `−${CONFIG.environment.heater.energyCost}/s energy`, off: () => '❄ plants stalled' },
+  vent: { on: () => 'fast drying', off: () => 'humid: over-water risk' },
+  shield: { on: () => 'flares blocked, no sun', off: () => 'sunlight, flare risk' },
+};
+const SWITCH_STATE_TEXT = { shield: ['OPEN', 'CLOSED'] };
+
+function drawEnvironmentPanel(ctx, state) {
+  const env = state.environment;
+  if (!env || state.switches.length === 0) return;
+
+  const x = MARGIN;
+  const y = TOP + 86;
+  const w = 206;
+  const rowH = 16;
+  const flareRows = env.hazards.solarFlares ? 1 : 0;
+  const h = 22 + (state.switches.length + flareRows) * rowH;
+  drawPanel(ctx, x, y, w, h);
+  drawLabel(ctx, 'STATION SWITCHES', x + PANEL_PAD, y + 12, 9);
+
+  state.switches.forEach((sw, i) => {
+    const rowY = y + 28 + i * rowH;
+    const [offText, onText] = SWITCH_STATE_TEXT[sw.type] ?? ['OFF', 'ON'];
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.font = `bold 10px ${MONO}`;
+    ctx.fillStyle = STYLE.value;
+    ctx.fillText(sw.label.toUpperCase(), x + PANEL_PAD, rowY);
+    ctx.fillStyle = sw.on ? THRESHOLD_COLORS.green : STYLE.dim;
+    ctx.fillText(sw.on ? onText : offText, x + 64, rowY);
+    ctx.font = `9px ${MONO}`;
+    ctx.fillStyle = STYLE.label;
+    const effect = SWITCH_EFFECTS[sw.type]?.[sw.on ? 'on' : 'off']?.() ?? '';
+    ctx.fillText(effect, x + 110, rowY);
+  });
+
+  if (flareRows) drawFlareForecast(ctx, state, x + PANEL_PAD, y + 28 + state.switches.length * rowH);
+}
+
+/** "Solar flare in 12s" → blinking red warning → orange "FLARE 4s" (green if the shield blocks it). */
+function drawFlareForecast(ctx, state, x, y) {
+  const env = state.environment;
+  const shieldClosed = state.switches.some((sw) => sw.type === 'shield' && sw.on);
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.font = `bold 10px ${MONO}`;
+
+  if (env.flarePhase === FLARE_PHASES.ACTIVE) {
+    ctx.fillStyle = shieldClosed ? THRESHOLD_COLORS.green : '#ffb15d';
+    ctx.fillText(`☀ SOLAR FLARE ${Math.ceil(env.flareTimer)}s${shieldClosed ? ' · blocked' : ' · EXPOSED'}`, x, y);
+  } else if (env.flarePhase === FLARE_PHASES.WARNING) {
+    if (Math.sin(state.animTime * 10) < -0.2) return; // blink
+    ctx.fillStyle = shieldClosed ? THRESHOLD_COLORS.yellow : THRESHOLD_COLORS.red;
+    ctx.fillText(`⚠ FLARE IN ${Math.ceil(env.flareTimer)}s${shieldClosed ? ' · shield ready' : ' · CLOSE SHIELD'}`, x, y);
+  } else {
+    ctx.fillStyle = STYLE.dim;
+    ctx.fillText(`solar flare in ${Math.ceil(secondsToFlare(env))}s`, x, y);
+  }
 }
 
 // ---------- Tutorial overlay ----------

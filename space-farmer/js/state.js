@@ -50,7 +50,10 @@ export const GameState = {
   levelScore: createLevelScore(), // this level's breakdown (scoring.js)
   resources,           // { water, light, canister } — owned by resources.js (same object)
   entities: null,      // { slots, pots, player, tank, lamp }
-  switches: [],        // environmental switches: { id, type, label, x, startsOn, on }
+  switches: [],        // WallSwitch sprites (same array as entities.switches)
+  environment: null,   // hazards, flare cycle and shield shutter (environment.js)
+  nearbySwitch: null,  // wall switch in reach, or null
+  loseReason: null,    // why the level was lost, shown on the LOSE screen
   nearbyPot: null,     // pot within the player's interaction radius (closest), or null
   nearTank: false,     // player is close enough to use the water dispenser
   fillingCanister: false, // dispenser is currently filling the carried canister
@@ -115,7 +118,7 @@ export function finishLevelScore() {
 export function getDrawList(state = GameState) {
   const entities = state.entities;
   if (!entities) return [];
-  return [entities.tank, ...entities.pots, entities.player, entities.lamp];
+  return [entities.tank, ...(entities.switches ?? []), ...entities.pots, entities.player, entities.lamp];
 }
 
 /** Sprites that block the player. */

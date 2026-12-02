@@ -13,9 +13,9 @@
  *                   Missing entries default to SEED.
  *   resources       starting amounts and caps:
  *                   { water: { max, start }, light: { max, start }, canister: { capacity, start } }
- *   switches        environmental switches active in this level
- *                   ({ id, type, label, x, startsOn }). Stored as data and runtime state
- *                   for now; the switches phase gives them behaviour and visuals.
+ *   hazards         { cold, humid, solarFlares } — environment problems (environment.js)
+ *   switches        wall levers the player toggles with E ({ id, type, label, x, startsOn });
+ *                   type is a SWITCH_TYPES value: heater, vent or shield
  *   tank, player, lamp   positions ({ x } / { y, angle })
  */
 import { FLOOR_Y, CEILING_Y, PLAY_AREA, CONFIG } from './config.js';
@@ -23,10 +23,14 @@ import { GameState, refreshScore } from './state.js';
 import { resetResources } from './resources.js';
 import { createLevelScore } from './scoring.js';
 import { resetTutorial } from './tutorial.js';
+import { WallSwitch, SWITCH_TYPES } from './switches.js';
+import { createEnvironment } from './environment.js';
 import { Player } from './player.js';
 import { Plant, PLANT_STAGES } from './plant.js';
 import { PlantPot, POT_WIDTH, POT_HEIGHT } from './pot.js';
 import { WaterTank, Lamp } from './equipment.js';
+
+const { SEED } = PLANT_STAGES;
 
 export const SLOT_COUNT_RANGE = Object.freeze({ min: 2, max: 6 });
 
@@ -50,20 +54,23 @@ export const LEVELS = deepFreeze({
   },
   2: {
     name: 'Rationed Bay',
-    timer: 150,
-    requiredMature: 5,
-    pots: { count: 6, centerX: 590, spacing: 92 },
-    resources: {                         // strict caps
-      water: { max: 160, start: 160 },
-      light: { max: 80, start: 80 },
+    timer: 240,             // shorter than the tutorial's 300
+    requiredMature: 4,      // win = 4 of the 5 plants MATURE
+    pots: { count: 5, centerX: 650, spacing: 96 },
+    plants: [SEED, { stage: SEED, coldSensitive: true }, SEED, { stage: SEED, coldSensitive: true }, SEED],
+    resources: {            // hard cap: a small tank and NO recycler — every drop counts
+      water: { max: 200, start: 200, regenRate: 0 },
+      light: { max: 100, start: 100 },
       canister: { capacity: 30, start: 0 },
     },
+    hazards: { cold: true, humid: true, solarFlares: true },
     switches: [
-      { id: 'shutter', type: 'viewport-shutter', label: 'Viewport shutter', x: 480, startsOn: false },
-      { id: 'vent', type: 'heat-vent', label: 'Heat vent', x: 870, startsOn: true },
+      { id: 'heater', type: SWITCH_TYPES.HEATER, label: 'Heater', x: 205, startsOn: false },
+      { id: 'vent', type: SWITCH_TYPES.VENT, label: 'Vent', x: 265, startsOn: false },
+      { id: 'shield', type: SWITCH_TYPES.SHIELD, label: 'Shield', x: 325, startsOn: false },
     ],
     tank: { x: 50 },
-    player: { x: 180 },
+    player: { x: 140 },
     lamp: { y: 140, angle: 0 },
   },
 });
@@ -105,7 +112,10 @@ export function loadLevel(n) {
 
   resetResources(level.resources);
   GameState.entities = buildScene(level);
-  GameState.switches = level.switches.map((data) => ({ ...data, on: data.startsOn }));
+  GameState.switches = GameState.entities.switches;
+  GameState.environment = createEnvironment(level.hazards);
+  GameState.nearbySwitch = null;
+  GameState.loseReason = null;
 
   GameState.levelScore = createLevelScore(); // replaying a level discards its unbanked points
   refreshScore();
@@ -136,7 +146,7 @@ function slotPositions(level) {
 
 /**
  * Build every sprite for a level from its data.
- * @returns {{ slots: object[], pots: PlantPot[], player: Player, tank: WaterTank, lamp: Lamp }}
+ * @returns {{ slots: object[], pots: PlantPot[], switches: WallSwitch[], player: Player, tank: WaterTank, lamp: Lamp }}
  */
 export function buildScene(level) {
   const slots = slotPositions(level).map((pos, index) => {
@@ -164,6 +174,7 @@ export function buildScene(level) {
   return {
     slots,
     pots: slots.map((slot) => slot.pot).filter(Boolean),
+    switches: (level.switches ?? []).map((data) => new WallSwitch(data)),
     player,
     tank,
     lamp,

@@ -86,6 +86,30 @@ export const LAMP_RULES = Object.freeze({
   beamDrawLength: 520, // how far the visible cone is drawn
 });
 
+// ---------- Environment hazards and wall switches (Level 2) ----------
+// A level turns hazards on in its data (levels.js `hazards`); switches counter them.
+export const ENVIRONMENT_RULES = Object.freeze({
+  heater: {
+    energyCost: 1.5,         // light energy per second while ON (shares the lamp battery)
+    coldGrowthFactor: 0,     // cold-sensitive plants' growth while the heater is OFF (0 = stalled)
+  },
+  vent: {
+    humidDecayFactor: 0.35,  // hydration decay while the vent is OFF: water lingers → over-watering
+    ventDecayFactor: 1.8,    // hydration decay while ON: no over-watering, but plants dry faster
+  },
+  shield: {
+    ambientSunlight: 0.5,    // free light through the viewport while the shield is OPEN
+  },
+  flare: {
+    firstAt: 25,             // seconds into the level before the first flare
+    interval: 35,            // seconds between flare starts
+    warning: 5,              // seconds of warning before each flare
+    duration: 6,             // seconds a flare lasts
+    hydrationDrain: 8,       // extra hydration lost per second by exposed plants
+  },
+  minEnergyToSwitchOn: 3,    // battery needed to turn on a switch that costs energy
+});
+
 // ---------- Scoring ----------
 export const SCORE_RULES = Object.freeze({
   stagePoints: { SPROUT: 10, GROWING: 25, MATURE: 100 }, // each time a plant reaches a stage
@@ -130,6 +154,7 @@ export const CONFIG = Object.freeze({
   player: PLAYER_TUNING,
   growth: GROWTH_RULES,
   lamp: LAMP_RULES,
+  environment: ENVIRONMENT_RULES,
   scoring: SCORE_RULES,
   plant: PLANT_RULES,
   resources: RESOURCE_RULES,

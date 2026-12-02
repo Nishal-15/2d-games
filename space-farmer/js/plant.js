@@ -54,14 +54,16 @@ export class Plant {
    * @param {number} [options.progress]   0-100, overrides the stage threshold
    * @param {number} [options.hydration]  0-100
    * @param {number} [options.light]      0-100 light exposure
+   * @param {boolean} [options.coldSensitive]  only grows while the heater is on (in cold levels)
    */
-  constructor({ stage = SEED, progress, hydration = 60, light = 0 } = {}) {
+  constructor({ stage = SEED, progress, hydration = 60, light = 0, coldSensitive = false } = {}) {
     if (!(stage in PLANT_STAGES)) throw new Error(`[plant] Unknown stage "${stage}"`);
     this.wilted = stage === WILTED;
     // A plant created wilted is drawn as a wilted GROWING-size plant unless progress says otherwise.
     this.progress = clampStat(progress ?? STAGE_PROGRESS[this.wilted ? GROWING : stage]);
     this.hydration = clampStat(hydration);
     this.light = clampStat(light);
+    this.coldSensitive = coldSensitive;
     this.time = Math.random() * 10; // drives sparkle / idle motion; random so plants differ
 
     // Written by growth.js each frame (kept here so UI can read them).

@@ -6,7 +6,8 @@ import { WIDTH, HEIGHT, PLAY_AREA, INTERACTION_RADIUS, CONFIG } from './config.j
 import { drawParticles } from './particles.js';
 import { drawPopups, formatPoints } from './popups.js';
 import { breakdownRows } from './scoring.js';
-import { drawStation, drawSlots } from './station.js';
+import { drawStation, drawSlots, VIEWPORT } from './station.js';
+import { FLARE_PHASES, isPlantCold } from './environment.js';
 import { rectsOverlap, boundsCenter } from './collision.js';
 import { CONDITIONS, wiltCountdown } from './growth.js';
 import { CONDITION_INFO, SEVERITY_COLORS, STAGE_COLORS } from './palette.js';
@@ -104,9 +105,11 @@ export function drawTutorialIntro(ctx, state) {
 
 /** Play screen: station backdrop, slot pads, then world sprites. */
 export function drawPlaying(ctx, state, inputView, sprites) {
-  drawStation(ctx, state.animTime);
+  drawStation(ctx, state.animTime, state.environment);
   drawSlots(ctx, state.entities?.slots ?? []);
   for (const sprite of sprites) sprite.draw(ctx);
+  drawFlareRays(ctx, state);
+  drawColdIndicators(ctx, state);
   drawPlantLightGlow(ctx, state.entities?.pots ?? []);
   drawParticles(ctx, state.particles);
   drawPopups(ctx, state.popups);
@@ -127,7 +130,9 @@ export function drawPlaying(ctx, state, inputView, sprites) {
  * with a short label. Red when the action isn't possible right now.
  */
 function drawInteractionPrompt(ctx, state) {
-  const prompt = state.nearTank ? tankPrompt(state) : potPrompt(state);
+  let prompt = potPrompt(state);
+  if (state.nearTank) prompt = tankPrompt(state);
+  else if (state.nearbySwitch) prompt = switchPrompt(state.nearbySwitch);
   if (!prompt) return;
 
   const { target, label, color, gap } = prompt;
@@ -157,6 +162,69 @@ function drawInteractionPrompt(ctx, state) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('E', x, y + 1);
+}
+
+const SWITCH_ACTIONS = {
+  heater: ['turn heater on', 'turn heater off'],
+  vent: ['open vent', 'close vent'],
+  shield: ['close shield', 'open shield'],
+};
+
+function switchPrompt(sw) {
+  const [turnOn, turnOff] = SWITCH_ACTIONS[sw.type] ?? ['switch on', 'switch off'];
+  return { target: sw, label: sw.on ? turnOff : turnOn, color: COLORS.glow, gap: 30 }; // clears the plate label
+}
+
+// ---------- Environment hazards on the plants ----------
+/** Orange shafts from the viewport down to the floor while a flare hits an open shield. */
+function drawFlareRays(ctx, state) {
+  const env = state.environment;
+  if (!env?.hazards.solarFlares || env.flarePhase !== FLARE_PHASES.ACTIVE) return;
+  const open = 1 - env.shutter;
+  if (open <= 0.02) return;
+
+  const pulse = 0.8 + 0.2 * Math.sin(state.animTime * 18);
+  const top = VIEWPORT.y + VIEWPORT.h;
+  const rays = ctx.createLinearGradient(0, top, 0, HEIGHT - 100);
+  rays.addColorStop(0, `rgba(255, 190, 110, ${0.35 * open * pulse})`);
+  rays.addColorStop(1, 'rgba(255, 150, 80, 0)');
+
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.fillStyle = rays;
+  ctx.beginPath();
+  ctx.moveTo(VIEWPORT.x + 10, top);
+  ctx.lineTo(VIEWPORT.x + VIEWPORT.w - 10, top);
+  ctx.lineTo(VIEWPORT.x + VIEWPORT.w + 160, HEIGHT - 100);
+  ctx.lineTo(VIEWPORT.x + 60, HEIGHT - 100);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+/** ❄ on every cold-sensitive pot; a frosty tint over the plant while the heater is off. */
+function drawColdIndicators(ctx, state) {
+  if (!state.environment?.hazards.cold) return;
+  for (const pot of state.entities.pots) {
+    if (!pot.plant.coldSensitive || pot.plant.wilted) continue;
+    const cold = isPlantCold(pot, state);
+
+    if (cold) {
+      ctx.save();
+      const frost = ctx.createRadialGradient(pot.centerX, pot.y + 40, 4, pot.centerX, pot.y + 40, 36);
+      frost.addColorStop(0, 'rgba(170, 220, 255, 0.35)');
+      frost.addColorStop(1, 'rgba(170, 220, 255, 0)');
+      ctx.fillStyle = frost;
+      ctx.fillRect(pot.x - 10, pot.y, pot.w + 20, pot.h);
+      ctx.restore();
+    }
+
+    ctx.fillStyle = cold ? '#bfe6ff' : 'rgba(191, 230, 255, 0.55)';
+    ctx.font = 'bold 13px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('❄', pot.x + 6, pot.y + pot.h - 22);
+  }
 }
 
 function tankPrompt(state) {
@@ -454,8 +522,9 @@ export function drawWin(ctx, state) {
 export function drawLose(ctx, state) {
   drawStarfield(ctx, state.animTime);
   centeredText(ctx, 'Crop Failed', 70, { size: 40, bold: true, color: COLORS.bad, glow: COLORS.bad });
-  centeredText(ctx, `Level ${state.level}: this level's points are not kept`, 106, { size: 14, color: COLORS.subtle });
-  const bottom = drawBreakdownTable(ctx, breakdownRows(state.levelScore), 124, state.stateTime);
+  centeredText(ctx, state.loseReason ?? `Level ${state.level} failed`, 104, { size: 16, color: COLORS.warn });
+  centeredText(ctx, "This level's points are not kept", 122, { size: 12, color: COLORS.subtle });
+  const bottom = drawBreakdownTable(ctx, breakdownRows(state.levelScore), 136, state.stateTime);
   drawTotalRow(ctx, 'Banked from earlier levels', state.bankedScore, bottom + 8, COLORS.subtle);
   hint(ctx, 'Enter / Click: main menu   ·   R: retry level');
 }

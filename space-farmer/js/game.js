@@ -15,7 +15,9 @@ import { resetRun, loadLevel, isFinalLevel } from './levels.js';
 import { updateTutorial } from './tutorial.js';
 import { scoreStage, scoreWilt, scoreWaste } from './scoring.js';
 import { spawnPopup, updatePopups, formatPoints, POPUP_COLORS } from './popups.js';
-import { findNearestPot, playerNearSprite } from './collision.js';
+import { findNearestPot, playerNearSprite, distanceToSprite } from './collision.js';
+import { updateEnvironment, modifiersFor, isSwitchOn, canTurnOn } from './environment.js';
+import { SWITCH_TYPES } from './switches.js';
 import { updateGrowth } from './growth.js';
 import { spawnPour, updateParticles } from './particles.js';
 import {
@@ -78,32 +80,102 @@ function updatePlaying(dt) {
   for (const sprite of getDrawList()) {
     if (sprite !== player) sprite.update(dt);
   }
-  GameState.nearbyPot = findNearestPot(player, pots);
-  GameState.nearTank = playerNearSprite(player, tank);
+  resolveFocus(player, pots, tank);
 
   applyResourceRules(dt, lamp);
+  announceEnvironmentEvents(updateEnvironment(dt, GameState));
   handleResourceActions(dt, lamp);
   syncResourceVisuals(player, tank);
-  announceGrowthEvents(updateGrowth(dt, pots, lamp));
+  announceGrowthEvents(updateGrowth(dt, pots, lamp, (pot) => modifiersFor(pot, GameState)));
   updateParticles(GameState.particles, dt);
   updatePopups(GameState.popups, dt);
 
   const finishedStep = updateTutorial(GameState);
   if (finishedStep) recordAction(`✓ ${finishedStep.title}`);
 
-  if (hasMetGoal()) {
-    completeLevel();
-    return;
-  }
+  checkLevelEnd();
+  if (GameState.current !== STATES.PLAYING) return;
   if (input.wasPressed('debugCompleteLevel')) completeLevel();
-  else if (input.wasPressed('debugLose')) loseLevel();
+  else if (input.wasPressed('debugLose')) loseLevel('Debug: level failed');
 }
 
-/** Win condition: at least `requiredMature` plants are MATURE (Level 1: all of them). */
-function hasMetGoal() {
-  const mature = GameState.entities.pots.filter((pot) => pot.plant.isMature).length;
-  return mature >= GameState.requiredMature;
+/**
+ * What E will act on: the tank first, otherwise whichever of the nearest
+ * switch and nearest pot is closer (so only one prompt shows at a time).
+ */
+function resolveFocus(player, pots, tank) {
+  GameState.nearTank = playerNearSprite(player, tank);
+  const pot = findNearestPot(player, pots);
+  const sw = findNearestPot(player, GameState.switches); // same reach test works for any sprite
+  if (pot && sw) {
+    const potCloser = distanceToSprite(player, pot) <= distanceToSprite(player, sw);
+    GameState.nearbyPot = potCloser ? pot : null;
+    GameState.nearbySwitch = potCloser ? null : sw;
+  } else {
+    GameState.nearbyPot = pot;
+    GameState.nearbySwitch = sw;
+  }
 }
+
+// ---------- Win / lose ----------
+/**
+ * Win: `requiredMature` plants are MATURE (resources are hard-capped, so this is
+ * always "within the cap"). Lose: the timer runs out, or too many plants have died
+ * for the goal to still be reachable.
+ */
+function checkLevelEnd() {
+  const pots = GameState.entities.pots;
+  const mature = pots.filter((pot) => pot.plant.isMature).length;
+  const alive = pots.filter((pot) => !pot.plant.wilted).length;
+
+  if (mature >= GameState.requiredMature) completeLevel();
+  else if (alive < GameState.requiredMature) loseLevel(`Too many plants died: ${alive} left, ${GameState.requiredMature} needed`);
+  else if (GameState.timer <= 0) loseLevel(`Out of time: ${mature} of ${GameState.requiredMature} plants matured`);
+}
+
+// ---------- Environment ----------
+const ENVIRONMENT_MESSAGES = {
+  'flare-warning': '⚠ Solar flare incoming: close the Shield!',
+  'flare-start': '☀ Solar flare!',
+  'flare-end': 'Solar flare over',
+};
+
+function announceEnvironmentEvents(events) {
+  for (const event of events) {
+    if (event.type === 'switch-starved') {
+      recordAction(`${event.sw.label} shut off: battery empty`);
+    } else if (event.type === 'flare-start' && isSwitchOn(GameState, SWITCH_TYPES.SHIELD)) {
+      recordAction('☀ Solar flare blocked by the Shield');
+    } else {
+      recordAction(ENVIRONMENT_MESSAGES[event.type]);
+    }
+  }
+}
+
+/** E at a wall switch: flip it, explaining its trade-off. */
+function toggleWallSwitch(sw) {
+  if (!sw.on && !canTurnOn(sw.type)) {
+    recordAction(`Battery too low to run the ${sw.label}`);
+    return;
+  }
+  sw.toggle();
+  recordAction(SWITCH_MESSAGES[sw.type][sw.on ? 'on' : 'off']);
+}
+
+const SWITCH_MESSAGES = {
+  [SWITCH_TYPES.HEATER]: {
+    on: 'Heater ON: cold plants can grow (uses battery)',
+    off: 'Heater OFF: ❄ plants stop growing',
+  },
+  [SWITCH_TYPES.VENT]: {
+    on: 'Vent ON: no over-watering, but soil dries fast',
+    off: 'Vent OFF: humid air, water lingers',
+  },
+  [SWITCH_TYPES.SHIELD]: {
+    on: 'Shield CLOSED: flares blocked, no sunlight',
+    off: 'Shield OPEN: free sunlight, exposed to flares',
+  },
+};
 
 // ---------- Lamp aiming ----------
 /** Z / X swing the beam while held; a click points it at that spot. */
@@ -168,6 +240,7 @@ function handleResourceActions(dt, lamp) {
 
   if (input.wasPressed('interact')) {
     if (GameState.nearTank) toggleFilling();
+    else if (GameState.nearbySwitch) toggleWallSwitch(GameState.nearbySwitch);
     else pourOn(GameState.nearbyPot);
   }
 
@@ -383,7 +456,9 @@ function completeLevel() {
   setState(isFinalLevel() ? STATES.WIN : STATES.LEVEL_COMPLETE);
 }
 
-function loseLevel() {
+function loseLevel(reason) {
+  GameState.loseReason = reason;
+  GameState.fillingCanister = false;
   setState(STATES.LOSE);
 }
 

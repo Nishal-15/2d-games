@@ -33,14 +33,20 @@ function createPool(amount, max) {
 }
 
 // ---------- Setup ----------
+// Rules for the current level: RESOURCE_RULES merged with the level's overrides.
+let activeRules = RESOURCE_RULES;
+
 /**
  * Set every pool for a new level.
- * @param {object} [overrides]  { water: { max, start }, light: { max, start }, canister: { capacity, start } }
+ * Any RESOURCE_RULES value can be overridden per level, e.g. `water: { regenRate: 0 }`
+ * for a hard cap with no recycler.
+ * @param {object} [overrides]  { water: { max, start, … }, light: { … }, canister: { capacity, start, … } }
  */
 export function resetResources(overrides = {}) {
   const water = { ...RESOURCE_RULES.water, ...overrides.water };
   const light = { ...RESOURCE_RULES.light, ...overrides.light };
   const canister = { ...RESOURCE_RULES.canister, ...overrides.canister };
+  activeRules = { water, light, canister };
 
   Object.assign(resources.water, createPool(Math.min(water.start, water.max), water.max));
   Object.assign(resources.light, createPool(Math.min(light.start, light.max), light.max));
@@ -93,7 +99,7 @@ function addToPool(pool, amount) {
 export function fillCanister(dt) {
   const { water, canister } = resources;
   const transfer = Math.min(
-    RESOURCE_RULES.canister.fillRate * dt,
+    activeRules.canister.fillRate * dt,
     canister.max - canister.amount,
     water.amount,
   );
@@ -120,12 +126,12 @@ export function updateResources(dt, { lampOn }) {
   water.sinceUse += dt;
   light.sinceUse += dt;
 
-  regenerate(water, RESOURCE_RULES.water, dt);
+  regenerate(water, activeRules.water, dt);
 
   if (lampOn) {
-    return { lampDepleted: !useLight(RESOURCE_RULES.light.drainRate * dt) };
+    return { lampDepleted: !useLight(activeRules.light.drainRate * dt) };
   }
-  regenerate(light, RESOURCE_RULES.light, dt);
+  regenerate(light, activeRules.light, dt);
   return { lampDepleted: false };
 }
 
