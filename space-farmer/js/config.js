@@ -87,11 +87,12 @@ export const LAMP_RULES = Object.freeze({
 });
 
 // ---------- Scoring ----------
-// Points for reaching each growth stage (shown on the HUD).
 export const SCORE_RULES = Object.freeze({
-  SPROUT: 10,
-  GROWING: 25,
-  MATURE: 100,
+  stagePoints: { SPROUT: 10, GROWING: 25, MATURE: 100 }, // each time a plant reaches a stage
+  waterLeftBonus: 0.5,     // end of level: points per unit of water left (tank + canister)
+  timeLeftBonus: 2,        // end of level: points per whole second left on the timer
+  wastedWaterPenalty: 1,   // points lost per unit of water that overflowed a full plant
+  wiltPenalty: 50,         // points lost for each plant that wilts and dies
 });
 
 // ---------- Levels ----------

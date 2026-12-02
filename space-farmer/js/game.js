@@ -8,7 +8,12 @@ import { drawHUD } from './hud.js';
 import { STAT_MAX } from './plant.js';
 import { createLoop } from './loop.js';
 import * as input from './input.js';
-import { STATES, GameState, setState, resetRun, loadLevel, isFinalLevel, getDrawList, getObstacles } from './state.js';
+import {
+  STATES, GameState, setState, resetRun, loadLevel, isFinalLevel, getDrawList, getObstacles,
+  refreshScore, finishLevelScore,
+} from './state.js';
+import { scoreStage, scoreWilt, scoreWaste } from './scoring.js';
+import { spawnPopup, updatePopups, formatPoints, POPUP_COLORS } from './popups.js';
 import { findNearestPot, playerNearSprite } from './collision.js';
 import { updateGrowth } from './growth.js';
 import { spawnPour, updateParticles } from './particles.js';
@@ -80,7 +85,7 @@ function updatePlaying(dt) {
   syncResourceVisuals(player, tank);
   announceGrowthEvents(updateGrowth(dt, pots, lamp));
   updateParticles(GameState.particles, dt);
-
+  updatePopups(GameState.popups, dt);
 
   if (input.wasPressed('debugCompleteLevel')) completeLevel();
   else if (input.wasPressed('debugLose')) loseLevel();
@@ -110,13 +115,14 @@ const STAGE_MESSAGES = {
 function announceGrowthEvents(events) {
   for (const { pot, type, stage } of events) {
     const slot = `Slot ${pot.slotIndex + 1}`;
-    if (type === 'wilted') {
-      recordAction(`${slot} wilted and died`);
-      continue;
-    }
-    const points = CONFIG.scoring[stage] ?? 0;
-    GameState.score += points;
-    recordAction(`${slot} ${STAGE_MESSAGES[stage]} (+${points})`);
+    const points = type === 'wilted'
+      ? scoreWilt(GameState.levelScore)
+      : scoreStage(GameState.levelScore, stage);
+    refreshScore();
+    spawnPopup(GameState.popups, pot.centerX, pot.y + 20, points);
+    recordAction(type === 'wilted'
+      ? `${slot} wilted and died (${formatPoints(points)})`
+      : `${slot} ${STAGE_MESSAGES[stage]} (${formatPoints(points)})`);
   }
 }
 
@@ -212,10 +218,25 @@ function pourOn(pot) {
     return;
   }
 
-  plant.addWater(PLANT_RULES.hydrationPerPour);
+  const absorbed = plant.addWater(PLANT_RULES.hydrationPerPour);
   pot.wateredAt = GameState.animTime; // flashes the hydration bar
   player.startPour(Math.sign(pot.centerX - player.centerX));
   spawnPour(GameState.particles, player.canisterSpout, potSoil(pot), PLANT_RULES);
+
+  // Whatever the plant couldn't absorb (hydration capped at 100) spilled: that water is wasted.
+  const spilled = cost * (1 - absorbed / PLANT_RULES.hydrationPerPour);
+  const penalty = scoreWaste(GameState.levelScore, spilled);
+  if (spilled > 0) {
+    refreshScore();
+    if (penalty < 0) {
+      spawnPopup(GameState.popups, pot.centerX, pot.y + 20, penalty, {
+        text: `${formatPoints(penalty)} spilled`,
+        color: POPUP_COLORS.waste,
+      });
+    }
+    recordAction(`Watered slot ${slot}: ${Math.round(spilled)} water spilled over (${formatPoints(penalty)})`);
+    return;
+  }
   recordAction(`Watered slot ${slot}: hydration ${Math.round(plant.hydration)}% (−${cost} water)`);
 }
 
@@ -341,7 +362,9 @@ function restart() {
   }
 }
 
+/** Bank the level: end bonuses + breakdown stored, then the results screen. */
 function completeLevel() {
+  finishLevelScore();
   setState(isFinalLevel() ? STATES.WIN : STATES.LEVEL_COMPLETE);
 }
 

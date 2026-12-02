@@ -5,6 +5,7 @@
 import { TOTAL_LEVELS, LEVEL_START } from './config.js';
 import { buildScene, getLayout } from './levels.js';
 import { resources, resetResources } from './resources.js';
+import { createLevelScore, levelTotal, scoreEndBonuses } from './scoring.js';
 
 // ---------- States ----------
 export const STATES = Object.freeze({
@@ -37,7 +38,10 @@ export const GameState = {
   animTime: 0,    // seconds of unpaused time, drives background animation
 
   level: 1,       // 1-based level number
-  score: 0,
+  score: 0,       // run total shown on the HUD = bankedScore + this level's running total
+  bankedScore: 0, // total from levels already completed this run
+  levelScore: createLevelScore(), // this level's breakdown (scoring.js)
+  levelResults: [], // [{ level, ...levelScore, total }] for each completed level
   timer: 0,       // seconds remaining in the current level
 
   // { water, light, canister } — owned by resources.js (same object).
@@ -48,6 +52,7 @@ export const GameState = {
   nearTank: false, // player is close enough to use the water dispenser
   fillingCanister: false, // dispenser is currently filling the carried canister
   particles: [],          // visual-only droplets/splashes (particles.js)
+  popups: [],             // visual-only floating score text (popups.js)
 
   debug: {
     show: false,         // FPS + state inspector overlay (F)
@@ -79,8 +84,31 @@ export function setState(next) {
 
 /** Reset everything for a brand-new run, starting at level 1. */
 export function resetRun() {
-  GameState.score = 0;
+  GameState.bankedScore = 0;
+  GameState.levelResults = [];
   loadLevel(1);
+}
+
+/** Recompute the HUD score after any change to the level breakdown. */
+export function refreshScore() {
+  GameState.score = GameState.bankedScore + levelTotal(GameState.levelScore);
+}
+
+/**
+ * Apply end-of-level bonuses, store this level's breakdown and bank its total.
+ * @returns {object} the stored level result
+ */
+export function finishLevelScore() {
+  const { levelScore, resources } = GameState;
+  scoreEndBonuses(levelScore, {
+    waterLeft: resources.water.amount + resources.canister.amount,
+    timeLeft: GameState.timer,
+  });
+  refreshScore();
+  const result = { level: GameState.level, ...levelScore, total: levelTotal(levelScore) };
+  GameState.levelResults.push(result);
+  GameState.bankedScore = GameState.score;
+  return result;
 }
 
 /** Load the starting values for `level`. */
@@ -93,6 +121,9 @@ export function loadLevel(level) {
   GameState.nearTank = false;
   GameState.fillingCanister = false;
   GameState.particles.length = 0;
+  GameState.popups.length = 0;
+  GameState.levelScore = createLevelScore(); // replaying a level discards its unbanked points
+  refreshScore();
   GameState.feedback.lastAction = null;
   GameState.feedback.click = null;
 }
