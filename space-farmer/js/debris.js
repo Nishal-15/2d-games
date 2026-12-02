@@ -16,18 +16,19 @@ import { Sprite } from './sprite.js';
 import { CONFIG, WIDTH, HEIGHT, PILLAR_W } from './config.js';
 import { rectsOverlap } from './collision.js';
 import { createRng } from './rng.js';
+import { THEME, fillInk, drawGlow } from './theme.js';
 
 /** Where debris enters: a breach in the right-hand wall, above the pot row. */
 export const BREACH = Object.freeze({ x: WIDTH - PILLAR_W - 8, y: 262 });
 
 const COLORS = {
-  rock: '#7a7f9a',
-  rockDark: '#4a4f6a',
-  hotEdge: '#ffb15d',
-  breach: '#05060f',
-  breachRim: '#5a648f',
-  warning: '#ff6b6b',
-  path: 'rgba(255, 107, 107, 0.7)',
+  rock: THEME.metalLight,
+  rockDark: THEME.metalDark,
+  hotEdge: THEME.alert,
+  breach: THEME.spaceDeep,
+  breachRim: THEME.metal,
+  warning: THEME.bad,
+  path: 'rgba(255, 107, 107, 0.75)',
 };
 
 // ---------- The debris sprite ----------
@@ -64,10 +65,8 @@ export class Debris extends Sprite {
     ctx.lineTo((-this.vx / speed) * r * 2.5, (-this.vy / speed) * r * 2.5);
     ctx.stroke();
 
+    drawGlow(ctx, 0, 0, r * 2.4, COLORS.hotEdge, 0.4); // re-entry heat: easy to spot
     ctx.rotate(this.angle);
-    ctx.fillStyle = COLORS.rock;
-    ctx.strokeStyle = COLORS.hotEdge;
-    ctx.lineWidth = 1.5;
     ctx.beginPath();
     this.outline.forEach((scale, i) => {
       const a = (i / this.outline.length) * Math.PI * 2;
@@ -77,7 +76,9 @@ export class Debris extends Sprite {
       else ctx.lineTo(px, py);
     });
     ctx.closePath();
-    ctx.fill();
+    fillInk(ctx, COLORS.rock);
+    ctx.strokeStyle = COLORS.hotEdge; // glowing leading rim inside the ink outline
+    ctx.lineWidth = 1;
     ctx.stroke();
     ctx.fillStyle = COLORS.rockDark;
     ctx.beginPath();
@@ -221,23 +222,25 @@ export function drawDebris(ctx, debris, time) {
 function drawBreach(ctx, warning, time) {
   const { x, y } = BREACH;
   ctx.save();
-  ctx.fillStyle = COLORS.breachRim;
   ctx.beginPath();
   ctx.ellipse(x, y, 11, 16, 0, 0, Math.PI * 2);
-  ctx.fill();
+  fillInk(ctx, COLORS.breachRim);
   ctx.fillStyle = COLORS.breach;
   ctx.beginPath();
   ctx.ellipse(x, y, 7, 12, 0, 0, Math.PI * 2);
   ctx.fill();
 
+  ctx.restore();
+
   const blinkOn = warning && Math.sin(time * 16) > 0;
+  if (blinkOn) {
+    drawGlow(ctx, x, y - 24, 22, COLORS.warning, 0.8); // warning beacon
+    drawGlow(ctx, x, y, 30, COLORS.warning, 0.25);     // breach lit red
+  }
   ctx.fillStyle = blinkOn ? COLORS.warning : 'rgba(255, 107, 107, 0.25)';
-  ctx.shadowColor = COLORS.warning;
-  ctx.shadowBlur = blinkOn ? 14 : 0;
   ctx.beginPath();
   ctx.arc(x, y - 24, 3.5, 0, Math.PI * 2);
   ctx.fill();
-  ctx.restore();
 }
 
 /** Dashed line from the breach to the target plant, with a pulsing reticle. */

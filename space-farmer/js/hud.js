@@ -17,6 +17,7 @@ import { drawButton, isPointerOver } from './buttons.js';
 import { isMuted } from './audio.js';
 import { CONDITIONS } from './growth.js';
 import { THRESHOLD_COLORS, thresholdColor, CONDITION_INFO, SEVERITY_COLORS, STAGE_COLORS } from './palette.js';
+import { THEME } from './theme.js';
 
 const FONT = 'system-ui, sans-serif';
 const MONO = 'ui-monospace, Consolas, monospace';
@@ -25,9 +26,9 @@ const STYLE = {
   panel: 'rgba(8, 10, 26, 0.78)',
   panelEdge: 'rgba(92, 110, 200, 0.45)',
   track: 'rgba(255, 255, 255, 0.1)',
-  label: '#8f9bd6',
-  value: '#e8ecff',
-  dim: '#5a6499',
+  label: THEME.textSubtle,
+  value: THEME.text,
+  dim: THEME.textHint,
 };
 
 const MARGIN = 44;   // keeps panels inside the side pillars
@@ -157,7 +158,7 @@ function drawFlareForecast(ctx, state, x, y) {
   ctx.font = `bold 10px ${MONO}`;
 
   if (env.flarePhase === FLARE_PHASES.ACTIVE) {
-    ctx.fillStyle = shieldClosed ? THRESHOLD_COLORS.green : '#ffb15d';
+    ctx.fillStyle = shieldClosed ? THRESHOLD_COLORS.green : THEME.alert;
     ctx.fillText(`☀ SOLAR FLARE ${Math.ceil(env.flareTimer)}s${shieldClosed ? ' · blocked' : ' · EXPOSED'}`, x, y);
   } else if (env.flarePhase === FLARE_PHASES.WARNING) {
     if (Math.sin(state.animTime * 10) < -0.2) return; // blink
@@ -171,7 +172,7 @@ function drawFlareForecast(ctx, state, x, y) {
 
 // ---------- Tutorial overlay ----------
 const TUTORIAL_PANEL = { w: 420, h: 62, y: 36 };
-const ARROW_COLOR = '#5dffa0';
+const ARROW_COLOR = THEME.good;
 
 /** Step panel under the level badge, plus a pulsing arrow and floor ring on the current target. */
 function drawTutorial(ctx, state) {
@@ -185,7 +186,7 @@ function drawTutorial(ctx, state) {
 function drawTutorialPanel(ctx, state, step, completing) {
   const { w, h, y } = TUTORIAL_PANEL;
   const x = WIDTH / 2 - w / 2;
-  const accent = completing ? THRESHOLD_COLORS.green : '#7dd3ff';
+  const accent = completing ? THRESHOLD_COLORS.green : THEME.waterLight;
 
   ctx.save();
   ctx.shadowColor = accent;

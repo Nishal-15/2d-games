@@ -123,6 +123,8 @@ export const DEBRIS_RULES = Object.freeze({
 // ---------- Juice (visual only) ----------
 export const EFFECT_RULES = Object.freeze({
   screenShake: true,                          // set false for players sensitive to motion
+  vignette: true,                             // darkened screen edges framing the scene
+  vignetteStrength: 0.6,                      // edge darkness 0..1
   shake: {                                    // [magnitude px, duration s]
     debrisHit: [7, 0.35],
     debrisCaught: [4, 0.2],

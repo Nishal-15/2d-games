@@ -9,44 +9,47 @@
  * Uses GameState.animTime, so everything freezes while paused.
  */
 import { WIDTH, HEIGHT, FLOOR_Y, CEILING_Y, PILLAR_W } from './config.js';
+import { THEME, drawGlow } from './theme.js';
 
 // ---------- Layout ----------
 export const VIEWPORT = Object.freeze({ x: 250, y: 66, w: 460, h: 190, radius: 18 });
 export const SLOT_PAD_WIDTH = 72;
 
+// Background tones from the shared palette: darker and cooler than anything
+// interactive, so plants, equipment and the farmer read instantly.
 const COLORS = {
-  wallTop: '#151a35',
-  wallBottom: '#1d2347',
-  seam: '#0e1229',
-  panelHighlight: 'rgba(255, 255, 255, 0.05)',
-  rivet: '#3a4170',
-  ceiling: '#0f1226',
-  ceilingBeam: '#1d2347',
-  ceilingLight: 'rgba(207, 214, 255, 0.35)',
-  pillar: '#232a4d',
-  pillarEdge: '#3a4170',
-  pipe: '#3a4170',
-  pipeHighlight: '#5a648f',
-  vent: '#0c1024',
-  frame: '#3a4170',
-  frameInner: '#6b77a8',
+  wallTop: THEME.wallDark,
+  wallBottom: THEME.wall,
+  seam: THEME.ink,
+  panelHighlight: 'rgba(255, 255, 255, 0.04)',
+  rivet: THEME.metalDark,
+  ceiling: THEME.spaceDeep,
+  ceilingBeam: THEME.wall,
+  ceilingLight: 'rgba(207, 214, 255, 0.3)',
+  pillar: THEME.wallLight,
+  pillarEdge: THEME.metalDark,
+  pipe: THEME.metalDark,
+  pipeHighlight: THEME.metal,
+  vent: THEME.spaceDeep,
+  frame: THEME.metalDark,
+  frameInner: THEME.metal,
   glare: 'rgba(255, 255, 255, 0.05)',
-  spaceTop: '#03040d',
-  spaceBottom: '#0d1233',
+  spaceTop: THEME.spaceDeep,
+  spaceBottom: THEME.space,
   planetLight: '#8f7bff',
   planetDark: '#22175a',
   planetRing: 'rgba(200, 190, 255, 0.35)',
-  floorTop: '#2a3156',
-  floorBottom: '#121629',
-  floorSeam: '#0b0f24',
-  floorLip: '#4a5486',
-  kickplate: '#20264a',
-  hazardA: '#ffd35d',
-  hazardB: '#1a1d2e',
-  padTop: '#2e3766',
-  padEdge: '#5a648f',
-  padEmpty: '#5dffa0',
-  padLabel: '#6b77a8',
+  floorTop: THEME.floorLight,
+  floorBottom: THEME.floorDark,
+  floorSeam: THEME.ink,
+  floorLip: THEME.metal,
+  kickplate: THEME.floor,
+  hazardA: THEME.warn,
+  hazardB: THEME.wallDark,
+  padTop: THEME.floorLight,
+  padEdge: THEME.metal,
+  padEmpty: THEME.good,
+  padLabel: THEME.metalLight,
 };
 
 // ---------- Public API ----------
@@ -63,7 +66,7 @@ export function drawStation(ctx, time, environment = null) {
 
 // ---------- Viewport: solar flares and the shade-shield shutter ----------
 const FLARE_COLORS = { warning: [255, 80, 60], active: [255, 200, 120] };
-const SHUTTER = { slat: '#4a5486', slatEdge: '#2a3156', slatHeight: 14 };
+const SHUTTER = { slat: THEME.metal, slatEdge: THEME.metalDark, slatHeight: 14 };
 
 /** Red pulse while a flare is coming, blinding glare while it hits, shutter rolled over the glass. */
 function drawViewportHazards(ctx, time, environment) {
@@ -202,24 +205,24 @@ function drawPlanet(ctx, time) {
 
 // ---------- Blinking status LEDs ----------
 const STATUS_LIGHTS = [
-  { x: PILLAR_W / 2, y: 120, color: '#5dffa0', rate: 0.7 },
-  { x: WIDTH - PILLAR_W / 2, y: 120, color: '#ff6b6b', rate: 0.45 },
-  { x: 815, y: 176, color: '#ffd35d', rate: 1.1 },
+  { x: PILLAR_W / 2, y: 120, color: THEME.good, rate: 0.7 },
+  { x: WIDTH - PILLAR_W / 2, y: 120, color: THEME.bad, rate: 0.45 },
+  { x: 815, y: 176, color: THEME.warn, rate: 1.1 },
 ];
 
+/** Blinking LEDs with a soft bloom halo while lit. */
 function drawStatusLights(ctx, time) {
-  ctx.save();
   for (const light of STATUS_LIGHTS) {
     const on = wrap(time * light.rate, 1) < 0.5;
+    if (on) drawGlow(ctx, light.x, light.y, 16, light.color, 0.6);
+    ctx.save();
     ctx.globalAlpha = on ? 1 : 0.25;
-    ctx.shadowColor = light.color;
-    ctx.shadowBlur = on ? 10 : 0;
     ctx.fillStyle = light.color;
     ctx.beginPath();
     ctx.arc(light.x, light.y, 3, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
   }
-  ctx.restore();
 }
 
 // ---------- Static layer (painted once) ----------

@@ -4,18 +4,20 @@
  * Layout functions in each screen module return these, so the same list drives
  * both drawing and click / keyboard handling.
  */
+import { THEME } from './theme.js';
+
 const FONT = 'system-ui, sans-serif';
 const MONO = 'ui-monospace, Consolas, monospace';
 
 const COLORS = {
-  primary: '#5dffa0',
-  primaryText: '#0a0c1f',
+  primary: THEME.good,
+  primaryText: THEME.ink,
   primaryHint: 'rgba(10, 12, 31, 0.7)',
   plain: 'rgba(255, 255, 255, 0.06)',
   plainHover: 'rgba(255, 255, 255, 0.14)',
   edge: 'rgba(92, 110, 200, 0.55)',
-  text: '#e8ecff',
-  hint: '#5a6499',
+  text: THEME.text,
+  hint: THEME.textHint,
 };
 
 /** Lay out buttons of equal width in a centered row. */

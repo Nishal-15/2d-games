@@ -10,6 +10,7 @@ import { STATES } from './state.js';
 import { breakdownRows, levelTotal } from './scoring.js';
 import { formatPoints } from './popups.js';
 import { rowOfButtons, drawButton, isPointerOver } from './buttons.js';
+import { THEME } from './theme.js';
 
 const FONT = 'system-ui, sans-serif';
 const MONO = 'ui-monospace, Consolas, monospace';
@@ -25,13 +26,13 @@ const COLORS = {
   overlay: 'rgba(5, 6, 15, 0.72)',
   panel: 'rgba(12, 15, 36, 0.96)',
   edge: 'rgba(92, 110, 200, 0.55)',
-  text: '#e8ecff',
-  subtle: '#8f9bd6',
-  dim: '#5a6499',
-  good: '#5dffa0',
-  bad: '#ff6b6b',
-  warn: '#ffd35d',
-  title: '#c8ffd9',
+  text: THEME.text,
+  subtle: THEME.textSubtle,
+  dim: THEME.textHint,
+  good: THEME.good,
+  bad: THEME.bad,
+  warn: THEME.warn,
+  title: THEME.title,
   rowStripe: 'rgba(255, 255, 255, 0.04)',
 };
 

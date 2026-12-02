@@ -41,6 +41,35 @@ export function createShake() {
   return { magnitude: 0, duration: 0, time: 0, offsetX: 0, offsetY: 0 };
 }
 
+// ---------- Vignette ----------
+let vignetteLayer = null;
+
+/**
+ * Darkened edges that frame the scene and pull the eye to the middle.
+ * Painted once to an offscreen canvas, then stamped each frame (cheap).
+ */
+export function drawVignette(ctx, width, height) {
+  if (!CONFIG.effects.vignette) return;
+  if (!vignetteLayer) vignetteLayer = paintVignette(width, height);
+  ctx.drawImage(vignetteLayer, 0, 0);
+}
+
+function paintVignette(width, height) {
+  const layer = document.createElement('canvas');
+  layer.width = width;
+  layer.height = height;
+  const g = layer.getContext('2d');
+  const cx = width / 2;
+  const cy = height * 0.55;
+  const gradient = g.createRadialGradient(cx, cy, height * 0.35, cx, cy, Math.hypot(cx, cy) * 1.05);
+  gradient.addColorStop(0, 'rgba(4, 5, 13, 0)');
+  gradient.addColorStop(0.6, 'rgba(4, 5, 13, 0.25)');
+  gradient.addColorStop(1, `rgba(4, 5, 13, ${CONFIG.effects.vignetteStrength})`);
+  g.fillStyle = gradient;
+  g.fillRect(0, 0, width, height);
+  return layer;
+}
+
 // ---------- Transitions ----------
 const FADE_TIME = 0.35;   // seconds for a screen to fade in
 const RESTART_FADE = 0.2; // quicker blink when a level restarts

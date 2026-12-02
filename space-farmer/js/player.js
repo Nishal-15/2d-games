@@ -13,6 +13,7 @@
 import { Sprite } from './sprite.js';
 import { Animation } from './animation.js';
 import { PLAY_AREA, FLOOR_Y, CONFIG } from './config.js';
+import { THEME, drawGlow } from './theme.js';
 import { moveAndCollide } from './collision.js';
 
 // Movement tuning lives in config.js (CONFIG.player).
@@ -30,17 +31,17 @@ const WALK_LEG_LIFT = [[0, -2], [0, 0], [-2, 0], [0, 0]];
 const WALK_BOB = [0, 1, 0, 1];
 
 const COLORS = {
-  suit: '#e8ecff',
-  suitShade: '#9aa3c7',
-  visor: '#1d2a5c',
-  accent: '#5dffa0',
-  boots: '#3a4170',
-  outline: '#0a0c1f',
-  flameOuter: '#ff9d3d',
-  flameInner: '#fff3b0',
+  suit: THEME.suit,
+  suitShade: THEME.suitShade,
+  visor: THEME.visor,
+  accent: THEME.good,
+  boots: THEME.metalDark,
+  outline: THEME.ink,
+  flameOuter: THEME.alert,
+  flameInner: THEME.lampGlow,
   shadow: 'rgba(0, 0, 0, 0.35)',
-  canister: '#5a648f',
-  canisterWater: '#4fb4ff',
+  canister: THEME.metal,
+  canisterWater: THEME.water,
 };
 
 export class Player extends Sprite {
@@ -167,8 +168,7 @@ export class Player extends Sprite {
 
   draw(ctx) {
     if (!this.visible) return;
-    const aboveFloor = this.y + this.h < FLOOR_Y;
-    if (aboveFloor) this.drawFloorShadow(ctx); // depth cue, kept even with image art
+    this.drawFloorShadow(ctx); // grounds the farmer; shrinks while floating (kept with image art)
     super.draw(ctx);
   }
 
@@ -317,6 +317,7 @@ export class Player extends Sprite {
   /** Flickering flame below the backpack while W is held. */
   drawThrusterFlame(ctx) {
     const length = 10 + (this.animationName === 'float' ? this.animation.frame * 5 : 0);
+    drawGlow(ctx, -13.5, 44 + length * 0.4, 18, THEME.alert, 0.5); // thruster light
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     for (const [color, width, scale] of [[COLORS.flameOuter, 5, 1], [COLORS.flameInner, 2.5, 0.6]]) {

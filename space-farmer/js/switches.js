@@ -5,6 +5,7 @@
  */
 import { Sprite } from './sprite.js';
 import { FLOOR_Y } from './config.js';
+import { THEME, fillInk, drawGlow } from './theme.js';
 
 export const SWITCH_TYPES = Object.freeze({
   HEATER: 'heater',
@@ -16,13 +17,13 @@ const SIZE = { w: 34, h: 50, aboveFloor: 14 };
 const FLIP_SPEED = 8; // lever angle easing per second
 
 const COLORS = {
-  plate: '#2a3156',
-  plateEdge: '#5a648f',
-  slot: '#0c1024',
-  handle: '#c9d1ff',
-  knobOn: '#5dffa0',
-  knobOff: '#ff6b6b',
-  label: '#cfd6ff',
+  plate: THEME.metalDark,
+  plateEdge: THEME.metal,
+  slot: THEME.spaceDeep,
+  handle: THEME.metalShine,
+  knobOn: THEME.good,
+  knobOff: THEME.bad,
+  label: THEME.text,
 };
 
 /** Little icon per switch type, drawn on the plate. */
@@ -66,15 +67,12 @@ export class WallSwitch extends Sprite {
   drawShape(ctx) {
     const { x, y, w, h } = this;
 
-    // Wall plate with a screw in each corner.
-    ctx.fillStyle = COLORS.plate;
-    ctx.strokeStyle = COLORS.plateEdge;
-    ctx.lineWidth = 1.5;
+    // Wall plate (ink-outlined, lighter top edge) with a screw in each corner.
     ctx.beginPath();
     ctx.roundRect(x, y, w, h, 4);
-    ctx.fill();
-    ctx.stroke();
+    fillInk(ctx, COLORS.plate);
     ctx.fillStyle = COLORS.plateEdge;
+    ctx.fillRect(x + 3, y + 2, w - 6, 2);
     for (const [sx, sy] of [[4, 4], [w - 4, 4], [4, h - 4], [w - 4, h - 4]]) {
       ctx.fillRect(x + sx - 1, y + sy - 1, 2, 2);
     }
@@ -90,28 +88,27 @@ export class WallSwitch extends Sprite {
     ctx.save();
     ctx.translate(pivotX, pivotY);
     ctx.rotate(angle);
-    ctx.strokeStyle = COLORS.handle;
-    ctx.lineWidth = 3;
     ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(0, -14);
-    ctx.stroke();
-    ctx.fillStyle = this.on ? COLORS.knobOn : COLORS.knobOff;
+    for (const [color, width] of [[THEME.ink, 5], [COLORS.handle, 3]]) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, -14);
+      ctx.stroke();
+    }
     ctx.beginPath();
     ctx.arc(0, -15, 4, 0, Math.PI * 2);
-    ctx.fill();
+    fillInk(ctx, this.on ? COLORS.knobOn : COLORS.knobOff, 1.5);
     ctx.restore();
 
-    // Status light at the top of the plate.
-    ctx.save();
-    ctx.fillStyle = this.on ? COLORS.knobOn : COLORS.knobOff;
-    ctx.shadowColor = ctx.fillStyle;
-    ctx.shadowBlur = this.on ? 8 : 0;
+    // Status light at the top of the plate, glowing while ON.
+    const light = this.on ? COLORS.knobOn : COLORS.knobOff;
+    drawGlow(ctx, x + w / 2, y + 7, this.on ? 14 : 8, light, this.on ? 0.7 : 0.3);
+    ctx.fillStyle = light;
     ctx.beginPath();
     ctx.arc(x + w / 2, y + 7, 2.5, 0, Math.PI * 2);
     ctx.fill();
-    ctx.restore();
 
     // Icon + label above the plate.
     ctx.fillStyle = COLORS.label;

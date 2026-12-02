@@ -1,13 +1,15 @@
 /**
- * palette.js — shared status colors and labels for the HUD and in-world UI.
+ * palette.js — status colors and labels for the HUD and in-world UI,
+ * built from the shared art palette in theme.js.
  */
 import { CONDITIONS } from './growth.js';
+import { THEME } from './theme.js';
 
 /** The three-step traffic-light scale used by every HUD bar. */
 export const THRESHOLD_COLORS = Object.freeze({
-  green: '#5dffa0',
-  yellow: '#ffd35d',
-  red: '#ff6b6b',
+  green: THEME.good,
+  yellow: THEME.warn,
+  red: THEME.bad,
 });
 
 /**
@@ -20,10 +22,10 @@ export function thresholdColor(ratio, { warnAt = 0.5, dangerAt = 0.25 } = {}) {
 }
 
 export const SEVERITY_COLORS = Object.freeze({
-  good: THRESHOLD_COLORS.green,
-  warn: THRESHOLD_COLORS.yellow,
-  bad: THRESHOLD_COLORS.red,
-  done: '#7dfcff',
+  good: THEME.good,
+  warn: THEME.warn,
+  bad: THEME.bad,
+  done: THEME.bloom,
   dead: '#6b6f8f',
 });
 
@@ -42,9 +44,9 @@ export const CONDITION_INFO = Object.freeze({
 });
 
 export const STAGE_COLORS = Object.freeze({
-  SEED: '#c9a26b',
-  SPROUT: '#a6ff9d',
-  GROWING: '#5dffa0',
-  MATURE: '#7dfcff',
-  WILTED: '#ff6b6b',
+  SEED: THEME.seed,
+  SPROUT: THEME.leafLight,
+  GROWING: THEME.leaf,
+  MATURE: THEME.bloom,
+  WILTED: THEME.bad,
 });

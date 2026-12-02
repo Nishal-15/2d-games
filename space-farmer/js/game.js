@@ -4,6 +4,7 @@
  * routes update/render by GameState.current.
  */
 import { WIDTH, HEIGHT, RESOURCE_RULES, PLANT_RULES, CONFIG } from './config.js';
+import { THEME } from './theme.js';
 import { drawHUD, getHudButtons } from './hud.js';
 import { evaluateOutcome } from './outcome.js';
 import { getResultButtons, drawResultScreen } from './results.js';
@@ -25,7 +26,7 @@ import { SWITCH_TYPES } from './switches.js';
 import { updateGrowth } from './growth.js';
 import { spawnPour, spawnSparks, spawnGrowthBurst, updateParticles } from './particles.js';
 import { initAudio, playSound, toggleMute } from './audio.js';
-import { addShake, updateShake, drawTransition } from './effects.js';
+import { addShake, updateShake, drawTransition, drawVignette } from './effects.js';
 import { updateDebris } from './debris.js';
 import {
   useCanister, canUseLight, fillCanister, isCanisterFull, isSupplyEmpty, updateResources, fillRatio,
@@ -275,7 +276,7 @@ function endLevel(outcome) {
 }
 
 // ---------- Space debris ----------
-const SPARK_COLORS = { caught: '#ffd35d', hit: '#ff8a5d' };
+const SPARK_COLORS = { caught: THEME.warn, hit: THEME.alert };
 
 /**
  * Catch: +points, knockback in the debris' direction, some canister water spills.
@@ -453,6 +454,9 @@ function syncResourceVisuals(player, tank) {
   tank.level = fillRatio(water);
   tank.dispensing = GameState.fillingCanister;
   player.canisterFill = fillRatio(canister);
+  // Plants sway harder while the vent blows air through the bay.
+  const breeze = isSwitchOn(GameState, SWITCH_TYPES.VENT) ? 2.2 : 1;
+  for (const pot of GameState.entities.pots) pot.breeze = breeze;
 }
 
 /**
@@ -646,6 +650,7 @@ function drawWorld(inputView, sprites) {
   ctx.translate(offsetX, offsetY);
   ui.drawPlaying(ctx, GameState, inputView, sprites);
   ctx.restore();
+  drawVignette(ctx, WIDTH, HEIGHT); // steady (not shaken), under the HUD
 }
 
 const loop = createLoop({ update, render });

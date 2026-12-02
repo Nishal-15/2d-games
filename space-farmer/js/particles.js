@@ -3,9 +3,11 @@
  * Particles are plain objects kept in GameState.particles; purely visual,
  * they never change game values.
  */
+import { THEME } from './theme.js';
+
 const DROP_GRAVITY = 700;   // px/s² — droplets fall faster than the low-gravity farmer
 const SPLASH_GRAVITY = 500;
-const COLORS = { drop: '#7dd3ff', dropCore: '#e6f7ff', splash: '#bfe9ff' };
+const COLORS = { drop: THEME.water, dropCore: THEME.bloomLight, splash: THEME.waterLight };
 
 /**
  * Arc a stream of droplets from `from` (canister spout) to `to` (soil).
@@ -73,9 +75,9 @@ export function spawnSparks(particles, x, y, color, count = 10) {
 }
 
 const GROWTH_BURSTS = {
-  SPROUT: { colors: ['#a6ff9d', '#5dffa0'], count: 12, speed: 70 },
-  GROWING: { colors: ['#5dffa0', '#3fbf5f', '#d9ffe6'], count: 18, speed: 90 },
-  MATURE: { colors: ['#7dfcff', '#ffffff', '#ffd35d', '#5dffa0'], count: 34, speed: 130 },
+  SPROUT: { colors: [THEME.leafLight, THEME.good], count: 12, speed: 70 },
+  GROWING: { colors: [THEME.good, THEME.leafDark, THEME.leafLight], count: 18, speed: 90 },
+  MATURE: { colors: [THEME.bloom, THEME.bloomLight, THEME.warn, THEME.good], count: 34, speed: 130 },
 };
 
 /** Celebration burst when a plant reaches a new stage; floats upward (negative gravity). */

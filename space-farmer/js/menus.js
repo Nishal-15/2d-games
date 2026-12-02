@@ -11,18 +11,19 @@ import { STATES } from './state.js';
 import { rowOfButtons, columnOfButtons, drawButton, isPointerOver } from './buttons.js';
 import { PlantPot } from './pot.js';
 import { Plant, PLANT_STAGES } from './plant.js';
+import { THEME } from './theme.js';
 
 const FONT = 'system-ui, sans-serif';
 const MONO = 'ui-monospace, Consolas, monospace';
 
 const COLORS = {
-  space: '#0a0c1f',
-  title: '#c8ffd9',
-  glow: '#5dffa0',
-  text: '#e8ecff',
-  subtle: '#8f9bd6',
-  hint: '#5a6499',
-  key: '#ffd35d',
+  space: THEME.ink,
+  title: THEME.title,
+  glow: THEME.good,
+  text: THEME.text,
+  subtle: THEME.textSubtle,
+  hint: THEME.textHint,
+  key: THEME.warn,
   panel: 'rgba(12, 15, 36, 0.9)',
   edge: 'rgba(92, 110, 200, 0.45)',
 };

@@ -11,20 +11,21 @@ import { drawDebris } from './debris.js';
 import { rectsOverlap, boundsCenter } from './collision.js';
 import { CONDITIONS, wiltCountdown } from './growth.js';
 import { CONDITION_INFO, SEVERITY_COLORS, STAGE_COLORS } from './palette.js';
+import { THEME } from './theme.js';
 
 const FONT = 'system-ui, sans-serif';
 const MONO = 'ui-monospace, Consolas, monospace';
 
 const COLORS = {
-  space: '#0a0c1f',
-  title: '#c8ffd9',
-  glow: '#5dffa0',
+  space: THEME.ink,
+  title: THEME.title,
+  glow: THEME.good,
   text: '#ffffff',
-  subtle: '#8f9bd6',
-  hint: '#5a6499',
-  good: '#5dffa0',
-  warn: '#ffd35d',
-  bad: '#ff6b6b',
+  subtle: THEME.textSubtle,
+  hint: THEME.textHint,
+  good: THEME.good,
+  warn: THEME.warn,
+  bad: THEME.bad,
 };
 
 // ---------- Text helpers ----------
@@ -162,7 +163,7 @@ function drawColdIndicators(ctx, state) {
       ctx.restore();
     }
 
-    ctx.fillStyle = cold ? '#bfe6ff' : 'rgba(191, 230, 255, 0.55)';
+    ctx.fillStyle = cold ? THEME.cold : 'rgba(191, 230, 255, 0.55)';
     ctx.font = 'bold 13px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -218,9 +219,9 @@ const HYDRATION_BAR = { w: 40, h: 5, gapAbovePot: 8, flashTime: 0.45 };
 const HYDRATION_COLORS = {
   track: 'rgba(10, 12, 31, 0.8)',
   sweetSpot: 'rgba(93, 255, 160, 0.18)', // band where water doesn't hold growth back
-  normal: '#4fb4ff',
-  wet: '#a8dcff',
-  dry: '#ff6b6b',
+  normal: THEME.water,
+  wet: THEME.waterLight,
+  dry: THEME.bad,
   tick: 'rgba(255, 255, 255, 0.45)',
 };
 
@@ -297,7 +298,7 @@ function drawPlantCard(ctx, pot) {
   const y = Math.round(pot.y - CARD.gapAbovePot - CARD.h);
 
   ctx.fillStyle = 'rgba(10, 12, 31, 0.85)';
-  ctx.strokeStyle = '#2c3370';
+  ctx.strokeStyle = THEME.metalDark;
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.roundRect(x, y, CARD.w, CARD.h, 6);
@@ -389,7 +390,7 @@ function drawWaterDrop(ctx, x, y, color) {
 }
 
 // Colors for the small in-world meters (plant card, carried water).
-const METER_COLORS = { water: '#4fb4ff', light: '#ffd35d', track: 'rgba(255, 255, 255, 0.12)', low: '#ff6b6b' };
+const METER_COLORS = { water: THEME.water, light: THEME.warn, track: 'rgba(255, 255, 255, 0.12)', low: THEME.bad };
 
 function drawLastAction(ctx, state) {
   const last = state.feedback.lastAction;
@@ -436,9 +437,9 @@ export function drawPauseOverlay(ctx) {
 const HITBOX_COLORS = {
   player: '#4fd8ff',
   solid: '#ff4f6b',
-  pot: '#5dffa0',
+  pot: THEME.good,
   other: '#ff4fd8',
-  playArea: '#ffd35d',
+  playArea: THEME.warn,
 };
 
 /**

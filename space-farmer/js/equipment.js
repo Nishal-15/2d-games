@@ -5,19 +5,21 @@
 import { Sprite } from './sprite.js';
 import { Animation } from './animation.js';
 import { FLOOR_Y } from './config.js';
+import { THEME, fillInk, drawGlow, drawContactShadow } from './theme.js';
 
 // ---------- Water tank / dispenser ----------
 const TANK = {
-  body: '#7f8bb8',
-  cap: '#a3aed6',
-  legs: '#3a4170',
-  window: '#0d1230',
-  waterTop: '#7dd3ff',
-  waterBottom: '#1f6fd1',
-  pipe: '#5a648f',
-  idleLight: '#ff6b6b',
-  activeLight: '#5dffa0',
-  stream: '#7dd3ff',
+  body: THEME.metalLight,
+  bodyShade: THEME.metal,
+  cap: THEME.metalShine,
+  legs: THEME.metalDark,
+  window: THEME.spaceDeep,
+  waterTop: THEME.waterLight,
+  waterBottom: THEME.waterDark,
+  pipe: THEME.metal,
+  idleLight: THEME.bad,
+  activeLight: THEME.good,
+  stream: THEME.waterLight,
 };
 
 // Dispenser nozzle, relative to the tank's top-right corner (x + w, y + h).
@@ -52,6 +54,7 @@ export class WaterTank extends Sprite {
 
   draw(ctx) {
     if (!this.visible) return;
+    drawContactShadow(ctx, this.centerX, this.y + this.h, this.w + 6);
     super.draw(ctx);
     this.drawNozzle(ctx); // kept separate so it stays when an image replaces the body
     if (this.dispensing) this.drawStream(ctx);
@@ -66,20 +69,22 @@ export class WaterTank extends Sprite {
     const left = this.x + this.w;
     const pipeY = this.y + this.h + NOZZLE.pipeY;
 
-    ctx.fillStyle = TANK.pipe;
-    ctx.fillRect(left, pipeY, NOZZLE.length, 7);    // outlet pipe
-    ctx.fillRect(left + 6, pipeY, 7, 16);           // elbow down to the tip
+    ctx.beginPath(); // outlet pipe + elbow down to the tip
+    ctx.moveTo(left, pipeY);
+    ctx.lineTo(left + NOZZLE.length + 1, pipeY);
+    ctx.lineTo(left + NOZZLE.length + 1, pipeY + 16);
+    ctx.lineTo(left + 6, pipeY + 16);
+    ctx.lineTo(left + 6, pipeY + 7);
+    ctx.lineTo(left, pipeY + 7);
+    ctx.closePath();
+    fillInk(ctx, TANK.pipe, 1.5);
 
-    // Status light: green while dispensing, red when idle.
-    ctx.save();
+    // Status light: green while dispensing, red when idle, with a glow halo.
     const color = this.dispensing ? TANK.activeLight : TANK.idleLight;
-    ctx.shadowColor = color;
-    ctx.shadowBlur = this.dispensing ? 8 : 0;
-    ctx.fillStyle = color;
+    drawGlow(ctx, left + 4, pipeY - 3, this.dispensing ? 16 : 10, color, this.dispensing ? 0.7 : 0.35);
     ctx.beginPath();
     ctx.arc(left + 4, pipeY - 3, 3.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+    fillInk(ctx, color, 1.2);
   }
 
   /** Falling water: a thin column with droplets scrolling down. */
@@ -103,20 +108,25 @@ export class WaterTank extends Sprite {
   drawShape(ctx) {
     const { x, y, w, h } = this;
 
-    // Legs, body, cap.
-    ctx.fillStyle = TANK.legs;
-    ctx.fillRect(x + 8, y + h - 10, 8, 10);
-    ctx.fillRect(x + w - 16, y + h - 10, 8, 10);
+    // Legs, body (with a shaded right side), cap.
+    for (const legX of [x + 8, x + w - 16]) {
+      ctx.beginPath();
+      ctx.rect(legX, y + h - 11, 8, 11);
+      fillInk(ctx, TANK.legs, 1.5);
+    }
 
-    ctx.fillStyle = TANK.body;
     ctx.beginPath();
     ctx.roundRect(x, y + 8, w, h - 18, 10);
-    ctx.fill();
+    fillInk(ctx, TANK.body);
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = TANK.bodyShade;
+    ctx.fillRect(x + w - 12, y + 8, 12, h - 18);
+    ctx.restore();
 
-    ctx.fillStyle = TANK.cap;
     ctx.beginPath();
     ctx.roundRect(x + 6, y, w - 12, 12, 4);
-    ctx.fill();
+    fillInk(ctx, TANK.cap);
 
     this.drawWindow(ctx, { x: x + 12, y: y + 20, w: w - 24, h: h - 42 });
   }
@@ -158,12 +168,12 @@ export class WaterTank extends Sprite {
 
 // ---------- Aimable grow lamp ----------
 const LAMP = {
-  cord: '#3a4170',
-  shade: '#5a648f',
-  shadeRim: '#7f8bb8',
-  bulbOn: '#fff3b0',
-  bulbOff: '#444a6b',
-  beam: [255, 230, 140], // rgb
+  cord: THEME.metalDark,
+  shade: THEME.metal,
+  shadeRim: THEME.metalLight,
+  bulbOn: THEME.lampGlow,
+  bulbOff: THEME.metalDark,
+  beam: [255, 230, 140], // rgb (warm, matches THEME.lampGlow)
   floorGlow: [255, 225, 120],
 };
 const FLICKER = [1, 0.94, 1, 0.97]; // beam brightness per animation frame
@@ -345,25 +355,30 @@ export class Lamp extends Sprite {
     ctx.translate(px, py);
     ctx.rotate(-this.angle); // canvas rotation is clockwise; our angle is "toward +x"
 
-    ctx.fillStyle = LAMP.shadeRim;
-    ctx.fillRect(-5, -2, 10, 8); // swivel joint
-    ctx.fillStyle = LAMP.shade;
+    ctx.beginPath();
+    ctx.rect(-5, -2, 10, 8); // swivel joint
+    fillInk(ctx, LAMP.shadeRim, 1.5);
+
     ctx.beginPath();
     ctx.moveTo(-10, 4);
     ctx.lineTo(10, 4);
     ctx.lineTo(this.w / 2, BULB_OFFSET);
     ctx.lineTo(-this.w / 2, BULB_OFFSET);
     ctx.closePath();
+    fillInk(ctx, LAMP.shade);
+    ctx.fillStyle = LAMP.shadeRim; // highlight along the left edge
+    ctx.beginPath();
+    ctx.moveTo(-10, 5);
+    ctx.lineTo(-5, 5);
+    ctx.lineTo(-this.w / 2 + 9, BULB_OFFSET - 1);
+    ctx.lineTo(-this.w / 2 + 2, BULB_OFFSET - 1);
+    ctx.closePath();
     ctx.fill();
 
-    if (this.on) {
-      ctx.shadowColor = LAMP.bulbOn;
-      ctx.shadowBlur = 16;
-    }
-    ctx.fillStyle = this.on ? LAMP.bulbOn : LAMP.bulbOff;
+    if (this.on) drawGlow(ctx, 0, BULB_OFFSET + 2, 44, THEME.lampGlow, 0.55 * FLICKER[this.animation.frame]);
     ctx.beginPath();
     ctx.ellipse(0, BULB_OFFSET, this.w / 2 - 8, 6, 0, 0, Math.PI * 2);
-    ctx.fill();
+    fillInk(ctx, this.on ? LAMP.bulbOn : LAMP.bulbOff, 1.5);
     ctx.restore();
   }
 }

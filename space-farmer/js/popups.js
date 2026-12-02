@@ -2,14 +2,16 @@
  * popups.js — floating "+25" / "−50" score text that rises and fades.
  * Popups are plain objects in GameState.popups; visual only.
  */
+import { THEME } from './theme.js';
+
 const RISE_SPEED = 34; // px per second
 const LIFETIME = 1.3;  // seconds
 const POP_TIME = 0.15; // quick scale-up at the start
 
 export const POPUP_COLORS = Object.freeze({
-  gain: '#5dffa0',
-  loss: '#ff6b6b',
-  waste: '#ffb15d',
+  gain: THEME.good,
+  loss: THEME.bad,
+  waste: THEME.alert,
 });
 
 /** Add a popup. `points` picks the default sign/color; pass `text`/`color` to override. */
